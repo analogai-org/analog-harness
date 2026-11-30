@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-sdk-jsonrpc-server",
   "description": "Stdio JSON-RPC server plugin for out-of-process AnalogAI Harness SDK clients",
-  "version": "0.3.33",
+  "version": "0.3.34",
   "publishConfig": {
     "access": "public"
   },
