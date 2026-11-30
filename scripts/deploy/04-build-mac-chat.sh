@@ -13,9 +13,20 @@ fi
 build_root=$(mktemp -d "${TMPDIR:-/tmp}/analog-mac-chat.XXXXXXXX")
 trap 'rm -rf "$build_root"' EXIT
 
-release_log "Building macOS Chat microservice in $build_root..."
-git clone --no-checkout "$CHAT_ROOT" "$build_root/chat"
-git -C "$build_root/chat" checkout --detach HEAD
+release_log "Building macOS Chat microservice with pinned source commits in $build_root..."
+repo_names=(analog-harness chat foundation deepthink deepact)
+repo_dirs=("$RELEASE_ROOT" "$CHAT_ROOT" "$FOUNDATION_ROOT" "$DEEPTHINK_ROOT" "$DEEPACT_ROOT")
+for index in "${!repo_names[@]}"; do
+  destination="$build_root/${repo_names[$index]}"
+  commit=$(git -C "${repo_dirs[$index]}" rev-parse HEAD)
+  case ${repo_names[$index]} in
+    foundation) commit=${RELEASE_FOUNDATION_REF:-$commit} ;;
+    deepthink) commit=${RELEASE_DEEPTHINK_REF:-$commit} ;;
+    deepact) commit=${RELEASE_DEEPACT_REF:-$commit} ;;
+  esac
+  git clone --no-checkout "${repo_dirs[$index]}" "$destination"
+  git -C "$destination" checkout --detach "$commit"
+done
 
 "$CHAT_PYTHON" -m venv "$build_root/chat/.venv"
 export VIRTUAL_ENV="$build_root/chat/.venv"

@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use one of two entry points to bump Chat and Harness to the same version and publish their artifacts. `github-build.sh` delegates compilation to GitHub Actions. `local-build.sh` compiles on an Apple Silicon Mac and a Windows x64 VM, then publishes both GitHub releases. The build paths use the unsigned Analog packaging configuration; signing and notarization are not included.
+Use one deployment command to commit source changes across Harness, Chat, Foundation, Deepthink, and Deepact, align Chat and Harness versions, and publish the artifacts. Choose `local` to build on an Apple Silicon Mac and a Windows x64 VM, or `remote` to use GitHub-hosted runners. Both modes use the unsigned Analog packaging configuration; signing and notarization are not included.
 
 ## Contents
 
@@ -20,35 +20,35 @@ Use one of two entry points to bump Chat and Harness to the same version and pub
 <a id="prerequisites"></a>
 ## Prerequisites
 
-Commit the release scripts before using them. Both repositories must be clean and on `main`, with dependencies installed in Harness and authenticated `gh`, Git, pnpm, Node 24, and Python 3 available. Chat defaults to the sibling `../chat`; `CHAT_REPO_DIR` overrides it. `RELEASE_BRANCH`, `HARNESS_REPO`, and `CHAT_REPO` override the branch and GitHub destinations; defaults are `main`, `analogai-org/analog-harness`, and `analogai-org/chat`. Git origins must match the selected destinations.
+All five repositories must be checked out on `RELEASE_BRANCH` (default `main`), with Git, Node 24, pnpm, Python 3, authenticated `gh`, and Harness dependencies installed. The deployment command commits all Git-visible changes, including untracked files, in Harness, Chat, Foundation, Deepthink, and Deepact before it bumps versions. Chat defaults to the sibling `../chat`; `CHAT_REPO_DIR` overrides it. `RELEASE_BRANCH`, `HARNESS_REPO`, `CHAT_REPO`, `FOUNDATION_REPO`, `DEEPTHINK_REPO`, and `DEEPACT_REPO` override the branch or repository destinations. Each Git origin must match its selected destination.
 
-Local builds also require clean sibling `foundation`, `deepthink`, and `deepact` checkouts whose commits are already pushed. Install Python 3.12 and native compilation tools on both hosts, including Xcode command-line tools on macOS and Visual C++ Build Tools on Windows. Configure an SSH alias named `windows-builder`; `WINDOWS_SSH_TARGET` overrides that alias when needed. The Windows SSH account needs PowerShell 7 (`pwsh`), Git, Node 24, pnpm, the `py -3.12` launcher, and authenticated `gh` with access to all five repositories and both release destinations. `CHAT_PYTHON` overrides the Mac's `python3.12` executable. Authentication uses each host's existing configuration; credentials are not copied between hosts.
+Local mode requires an Apple Silicon Mac, Python 3.12 and native build tools on both hosts, Xcode command-line tools on macOS, and Visual C++ Build Tools on Windows. Configure the `windows-builder` SSH alias or set `WINDOWS_SSH_TARGET`. The Windows account needs PowerShell 7, Git, Node 24, pnpm, the `py -3.12` launcher, and authenticated `gh` with access to all five repositories and both release destinations. `CHAT_PYTHON` overrides the Mac's Python 3.12 executable. Each host uses its own authentication configuration.
 
-Harness's `build-desktop-release.yml` builds Chat and Desktop together from matching tags. Harness Actions needs `GH_PAT` or `ANALOG_CI_PAT` with read access to Chat, foundation, deepthink, and deepact, plus permission to publish Chat releases. Hosted runners are the default; `DESKTOP_RUNNER_STRATEGY=self-hosted` selects the existing `macos-arm64` and `win-x64` runner labels, whose hosts also need PowerShell 7 and Python 3.12.
+Remote mode dispatches `build-desktop-release.yml` with the exact Foundation, Deepthink, and Deepact commit IDs included in the deployment. GitHub Actions needs `GH_PAT` or `ANALOG_CI_PAT` with read access to all four source repositories and permission to publish releases in Chat and Harness. It builds on GitHub-hosted macOS and Windows runners.
 
 <a id="commands"></a>
 ## Commands
 
-Run either command from the Harness repository. The default increment is `patch`; `minor`, `major`, and an explicit SemVer version are also accepted. Automatic increments use the higher of the two current versions. An explicit version must exceed both. Both commands commit the shared Harness package versions and Chat's `pyproject.toml`, create tags, and push both repositories.
+Run the command from Harness. The deployment type is required. The version request defaults to `patch`; `minor`, `major`, and an explicit SemVer version are also accepted. Automatic increments use the higher current Chat or Harness version. The command displays the proposed version and pending changes, commits the source changes in all five repositories, bumps Chat and Harness to the same version, then pushes the branches and release tags.
 
 ```sh
-bash scripts/github-build.sh patch
+pnpm run deploy -- remote patch
 ```
 
-The GitHub command pushes Chat's `v<version>` tag and then Harness's matching tag. Harness Actions compiles both Chat backends and both Desktop installers without waiting for Chat's separate workflow. It launches each packaged backend and requires a healthy response on port 8071 before publishing either release. Missing or empty backend executables stop packaging. The command returns after triggering Harness; check Actions for final build and publication results. It creates no local build artifacts.
+Remote mode pushes `v<version>` tags and dispatches the GitHub workflow with the source commit IDs. GitHub-hosted runners build both Chat backends and both Desktop installers, then publish the releases after the build succeeds. The command returns after dispatch; check Actions for the final result. It creates no local build artifacts.
 
 ```sh
-bash scripts/local-build.sh patch
+pnpm run deploy -- local patch
 ```
 
-The local command uses the `windows-builder` SSH alias by default and accepts `WINDOWS_SSH_TARGET` as an override. It uses `local-v<version>` tags, which do not match either repository's automatic build triggers. It builds both hosts from the selected commits, uploads Chat's backend archives and Harness's DMG, EXE, and ZIP files to draft releases, and publishes the drafts only after all uploads succeed. It never overwrites existing release assets. Package versions remain ordinary SemVer, without the `local-` tag prefix. The package aliases are `pnpm run release:github` and `pnpm run release:local`.
+Local mode uses `windows-builder` by default and accepts `WINDOWS_SSH_TARGET` as an override. It uses `local-v<version>` tags, builds Windows on the VM first and then macOS on the current Mac from the committed source revisions, uploads Chat backends and Harness installers to GitHub draft releases, then publishes both drafts after all uploads succeed. Package versions remain ordinary SemVer without the `local-` tag prefix.
 
 <a id="cleanup-and-recovery"></a>
 ## Cleanup and recovery
 
-Local builds create a private `analog-release.*` directory on macOS and an `analog-release-*` directory in the Windows account's temporary storage. Disposable clones, virtual environments, download caches, temporary files, and artifacts live there and are removed on ordinary success or failure. Existing checkouts, development data, and shared caches are preserved. Abrupt termination, a disconnected VM, or locked Windows files can leave the printed temporary directory behind; inspect that specific directory before removing it. Upload or cleanup errors fail the command.
+Local builds create temporary `analog-mac-chat.*` and `analog-mac-desktop.*` directories on macOS, plus a `C:\b\r-*` directory on the Windows VM. Disposable clones, virtual environments, download caches, temporary files, and artifacts live there and are removed on ordinary success or failure. Existing checkouts, development data, and shared caches are preserved. Abrupt termination, a disconnected VM, or locked Windows files can leave the printed temporary directory behind; inspect that directory before removing it. Upload or cleanup errors fail the command.
 
-Version commits, tags, and remote uploads are not rolled back after failure. Cross-repository pushes and release publication cannot be atomic. Inspect both repositories and draft releases before retrying; invoking either script again starts a new version. If the GitHub command stops between pushes, push the already-created Harness branch and tag after verifying the Chat tag exists remotely. Rerun failed Harness Actions for an unpublished tag. Do not force-push or reuse a published version. Failed local uploads leave drafts for inspection, while local build files are cleaned.
+Source commits, version commits, tags, and remote uploads are not rolled back after failure. Cross-repository pushes and release publication cannot be atomic. Inspect all five repositories and release records before retrying. Tags created by the deployment command pin the Foundation, Deepthink, and Deepact commits. To resume local artifacts for one of those drafts, pass `--tag=local-v<version>` and optionally `--from=mac-chat`, `mac-desktop`, `win-chat`, `win-desktop`, or `publish`; the checkouts must be clean and at the tagged Chat and Harness commits, and completed artifacts are skipped. Remote mode reuses a running workflow or reruns a failed workflow for the same tag. Do not force-push or reuse a published version.
 
 <a id="dev-note"></a>
 ## Dev Note

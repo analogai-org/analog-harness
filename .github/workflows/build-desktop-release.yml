@@ -1,8 +1,6 @@
 name: Build & Release Desktop App (Analog)
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       runner_strategy:
@@ -12,6 +10,15 @@ on:
         default: github-cloud
       release_tag:
         description: Matching Chat and Harness v<version> tag
+        required: true
+      foundation_ref:
+        description: Foundation commit included in this deployment
+        required: true
+      deepthink_ref:
+        description: Deepthink commit included in this deployment
+        required: true
+      deepact_ref:
+        description: Deepact commit included in this deployment
         required: true
       prerelease:
         description: Publish as prerelease
@@ -88,6 +95,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: analogai-org/foundation
+          ref: ${{ inputs.foundation_ref }}
           token: ${{ secrets.GH_PAT || secrets.ANALOG_CI_PAT }}
           path: foundation
           persist-credentials: false
@@ -95,6 +103,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: analogai-org/deepthink
+          ref: ${{ inputs.deepthink_ref }}
           token: ${{ secrets.GH_PAT || secrets.ANALOG_CI_PAT }}
           path: deepthink
           persist-credentials: false
@@ -102,6 +111,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: analogai-org/deepact
+          ref: ${{ inputs.deepact_ref }}
           token: ${{ secrets.GH_PAT || secrets.ANALOG_CI_PAT }}
           path: deepact
           persist-credentials: false

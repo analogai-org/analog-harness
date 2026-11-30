@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Shared release preparation and the GitHub Actions entry point. Sourcing defines functions only.
-# Usage and recovery: scripts/release/README.md.
+# Shared release version and Git operations used by the deployment stages.
+set -Eeuo pipefail
 
 release_fail() { printf '%s\n' "$*" >&2; exit 1; }
 
 release_init() {
-  RELEASE_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+  RELEASE_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
   CHAT_ROOT=$(cd "${CHAT_REPO_DIR:-$RELEASE_ROOT/../chat}" && pwd -P)
   RELEASE_BRANCH=${RELEASE_BRANCH:-main}
   HARNESS_REPO=${HARNESS_REPO:-analogai-org/analog-harness}
@@ -23,7 +23,7 @@ release_init() {
     git -C "$repository" merge-base --is-ancestor FETCH_HEAD HEAD || release_fail "Update $repository from origin/$RELEASE_BRANCH first"
   done
   [[ $(gh repo view "$(git -C "$CHAT_ROOT" remote get-url origin)" --json nameWithOwner --jq .nameWithOwner) == "$CHAT_REPO" ]] || release_fail 'Chat origin does not match CHAT_REPO'
-  [[ $(gh repo view "$(git remote get-url origin)" --json nameWithOwner --jq .nameWithOwner) == "$HARNESS_REPO" ]] || release_fail 'Harness origin does not match HARNESS_REPO'
+  [[ $(gh repo view "$(git -C "$RELEASE_ROOT" remote get-url origin)" --json nameWithOwner --jq .nameWithOwner) == "$HARNESS_REPO" ]] || release_fail 'Harness origin does not match HARNESS_REPO'
 }
 
 release_version() {
@@ -47,6 +47,9 @@ JS
 release_prepare() {
   RELEASE_VERSION=$(release_version "$1")
   RELEASE_TAG="$2$RELEASE_VERSION"
+  RELEASE_FOUNDATION_REF=${RELEASE_FOUNDATION_REF:-$(git -C "$RELEASE_ROOT/../foundation" rev-parse HEAD)}
+  RELEASE_DEEPTHINK_REF=${RELEASE_DEEPTHINK_REF:-$(git -C "$RELEASE_ROOT/../deepthink" rev-parse HEAD)}
+  RELEASE_DEEPACT_REF=${RELEASE_DEEPACT_REF:-$(git -C "$RELEASE_ROOT/../deepact" rev-parse HEAD)}
   for repository in "$RELEASE_ROOT" "$CHAT_ROOT"; do
     if git -C "$repository" show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
       release_fail "Tag already exists in $repository: $RELEASE_TAG"
@@ -62,7 +65,6 @@ release_prepare() {
     git add -- pyproject.toml
     git commit -m "chore(release): $RELEASE_TAG"
   )
-  # Refuse to tag a partially updated family or a failing Chat bump.
   node --input-type=module - "$CHAT_ROOT" "$RELEASE_VERSION" <<'JS'
 import { globSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -75,29 +77,23 @@ if (parse(readFileSync(join(chat, 'pyproject.toml'), 'utf8')).tool.poetry.versio
 JS
   for repository in "$CHAT_ROOT" "$RELEASE_ROOT"; do
     [[ -z $(git -C "$repository" status --porcelain) ]] || release_fail "Bump left unexpected changes: $repository"
-    git -C "$repository" tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG"
+    git -C "$repository" tag -a "$RELEASE_TAG" \
+      -m "Release $RELEASE_TAG" \
+      -m "foundation=$RELEASE_FOUNDATION_REF" \
+      -m "deepthink=$RELEASE_DEEPTHINK_REF" \
+      -m "deepact=$RELEASE_DEEPACT_REF"
   done
 }
 
 release_push() {
   # Each repository's branch and tag advance together; cross-repository writes are not atomic.
-  git -C "$1" push --atomic origin "HEAD:refs/heads/$RELEASE_BRANCH" "refs/tags/$RELEASE_TAG"
-}
-
-github_build_main() {
-  if [[ ${1:-} == --help ]]; then
-    printf 'Usage: bash scripts/github-build.sh [patch|minor|major|VERSION]\nBump and push Chat and Harness; Harness Actions builds both backends and installers.\n'
-    return
+  local repository=$1 remote_tag local_tag remote_object
+  local_tag=$(git -C "$repository" rev-parse "refs/tags/$RELEASE_TAG")
+  if remote_tag=$(git -C "$repository" ls-remote --refs --tags origin "refs/tags/$RELEASE_TAG") && [[ -n $remote_tag ]]; then
+    remote_object=${remote_tag%%$'\t'*}
+    [[ $remote_object == "$local_tag" ]] || release_fail "Remote tag differs from local $RELEASE_TAG in $repository"
+    git -C "$repository" push origin "HEAD:refs/heads/$RELEASE_BRANCH"
+  else
+    git -C "$repository" push --atomic origin "HEAD:refs/heads/$RELEASE_BRANCH" "refs/tags/$RELEASE_TAG"
   fi
-  [[ $# -le 1 ]] || release_fail 'Expected at most one version argument'
-  release_init
-  release_prepare "${1:-patch}" v
-  release_push "$CHAT_ROOT"
-  release_push "$RELEASE_ROOT"
-  printf 'Chat and Harness %s pushed. Watch Desktop Actions in %s.\n' "$RELEASE_TAG" "$HARNESS_REPO"
 }
-
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-  set -Eeuo pipefail
-  github_build_main "$@"
-fi

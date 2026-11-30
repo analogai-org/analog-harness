@@ -1,28 +1,60 @@
 #!/usr/bin/env bash
-# 01-preflight.sh: Validates local and remote build environments before building.
+# Validate source repositories and the selected build hosts without changing them.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
+source "$RELEASE_ROOT/scripts/release/common.sh"
 
-release_log "Checking local Apple Silicon Mac environment..."
-[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || release_fail 'Local build requires an Apple Silicon Mac'
-command -v gh >/dev/null || release_fail 'gh CLI required'
-command -v pnpm >/dev/null || release_fail 'pnpm required'
-command -v "$CHAT_PYTHON" >/dev/null || release_fail "$CHAT_PYTHON required"
-"$CHAT_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, 12), "Python 3.12 required"'
-gh api user --jq .login >/dev/null || release_fail 'GitHub CLI not authenticated locally'
+deployment_type=${1:?Deployment type is required}
+[[ $deployment_type == local || $deployment_type == remote ]] || release_fail 'Deployment type must be local or remote'
 
-release_log "Checking remote Windows host ($WINDOWS_SSH_TARGET)..."
-win_check='
-if (-not $IsWindows) { exit 1 }
+for tool in git node pnpm gh python3; do
+  command -v "$tool" >/dev/null || release_fail "$tool is required"
+done
+gh api user --jq .login >/dev/null || release_fail 'GitHub CLI authentication is required'
+[[ -d "$RELEASE_ROOT/node_modules" ]] || release_fail 'Install Harness dependencies before deploying'
+
+repo_names=(analog-harness chat foundation deepthink deepact)
+repo_dirs=("$RELEASE_ROOT" "$CHAT_ROOT" "$FOUNDATION_ROOT" "$DEEPTHINK_ROOT" "$DEEPACT_ROOT")
+repo_namespaces=("$HARNESS_REPO" "$CHAT_REPO" "$FOUNDATION_REPO" "$DEEPTHINK_REPO" "$DEEPACT_REPO")
+
+for index in "${!repo_names[@]}"; do
+  repository=${repo_dirs[$index]}
+  [[ -d "$repository" ]] || release_fail "Missing ${repo_names[$index]} checkout: $repository"
+  [[ $(git -C "$repository" rev-parse --show-toplevel) == "$repository" ]] || release_fail "Not a repository root: $repository"
+  [[ $(git -C "$repository" branch --show-current) == "$RELEASE_BRANCH" ]] || release_fail "Check out $RELEASE_BRANCH in $repository"
+  git -C "$repository" fetch origin "refs/heads/$RELEASE_BRANCH"
+  git -C "$repository" merge-base --is-ancestor FETCH_HEAD HEAD || release_fail "Update $repository from origin/$RELEASE_BRANCH first"
+  git -C "$repository" var GIT_AUTHOR_IDENT >/dev/null || release_fail "Configure a Git author in $repository"
+  git -C "$repository" var GIT_COMMITTER_IDENT >/dev/null || release_fail "Configure a Git committer in $repository"
+  origin=$(git -C "$repository" remote get-url origin)
+  owner=$(gh repo view "$origin" --json nameWithOwner --jq .nameWithOwner)
+  [[ $owner == "${repo_namespaces[$index]}" ]] || release_fail "Origin for ${repo_names[$index]} is $owner, expected ${repo_namespaces[$index]}"
+  if git -C "$repository" rev-parse --verify -q MERGE_HEAD >/dev/null \
+    || git -C "$repository" rev-parse --verify -q REBASE_HEAD >/dev/null \
+    || git -C "$repository" rev-parse --verify -q CHERRY_PICK_HEAD >/dev/null \
+    || git -C "$repository" rev-parse --verify -q REVERT_HEAD >/dev/null \
+    || [[ -n $(git -C "$repository" diff --name-only --diff-filter=U) ]]; then
+    release_fail "Finish the in-progress merge, rebase, cherry-pick, or revert in $repository"
+  fi
+done
+
+if [[ $deployment_type == local ]]; then
+  [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || release_fail 'Local deployment requires an Apple Silicon Mac'
+  command -v ssh >/dev/null || release_fail 'ssh is required for the Windows build host'
+  command -v "$CHAT_PYTHON" >/dev/null || release_fail "$CHAT_PYTHON is required"
+  "$CHAT_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, 12), "Python 3.12 required"'
+
+  windows_check='
+if (-not $IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne "X64") { exit 1 }
 Get-Command gh,git,node,pnpm,py -ErrorAction Stop | Out-Null
 gh api user --jq .login | Out-Null
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-py -3.12 --version
+py -3.12 --version | Out-Null
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-Set-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem -Name LongPathsEnabled -Value 1 -ErrorAction SilentlyContinue
-git config --global core.longpaths true
-New-Item -ItemType Directory -Path C:\b -Force | Out-Null
-Write-Host "Remote Windows host preflight verified."
+Write-Output "Windows build host is ready."
 '
-windows_powershell "$win_check" || release_fail 'Remote Windows preflight failed'
+  windows_powershell "$windows_check" || release_fail "Windows build host $WINDOWS_SSH_TARGET is not ready"
+else
+  gh workflow view build-desktop-release.yml --repo "$HARNESS_REPO" >/dev/null || release_fail 'GitHub Actions workflow build-desktop-release.yml is unavailable'
+fi
 
-release_success "Preflight checks passed for both local Mac and remote Windows."
+release_success "Preflight checks passed for $deployment_type deployment."

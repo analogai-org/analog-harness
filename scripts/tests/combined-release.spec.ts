@@ -7,7 +7,7 @@ import { valid, gt, inc } from 'semver'
 import { describe, expect, it } from 'vitest'
 
 const root = resolve(import.meta.dirname, '../..')
-const script = readFileSync(join(root, 'scripts/github-build.sh'), 'utf8')
+const script = readFileSync(join(root, 'scripts/release/common.sh'), 'utf8')
 const source = script.match(/node --input-type=module - "\$CHAT_ROOT" "\$1" <<'JS'\n([\s\S]*?)\nJS/)?.[1]
 if (source === undefined) throw new Error('Version selector not found')
 const calculation = source.replace(/^import .*\n/gm, '')
