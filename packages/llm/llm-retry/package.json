@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-llm-retry",
   "description": "Provider-routed LLM request retry policy for the AnalogAI Harness",
-  "version": "0.3.34",
+  "version": "0.3.35",
   "publishConfig": {
     "access": "public"
   },
