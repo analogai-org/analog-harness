@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - cloud_runner: macos-14
+          - cloud_runner: macos-15
             self_hosted_runner: [self-hosted, macos-arm64]
             target: mac-arm64
             platform: darwin
