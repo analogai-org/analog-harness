@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ChatModelRouteSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ComponentProps } from 'react'
@@ -34,6 +35,7 @@ const reasoning = {
 function state(overrides: Partial<ModelDirectoryState> = {}): ModelDirectoryState {
   return {
     current: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+    chatMode: false,
     routable: true,
     groups: [{
       id: 'deepseek-official',
@@ -899,4 +901,112 @@ it('restores the account model name after login without changing the saved route
   act(() => { directory.update((snapshot) => { snapshot.groups = groups; snapshot.routable = true }) })
   expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toBe('DeepSeek FlashHigh')
   expect(directory.getSnapshot().current).toEqual(selected)
+})
+
+it('shows both Chat routes in a dialog and saves the two choices together', async () => {
+  const chatRoutes = {
+    tactical: [
+      { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
+      { provider: 'gemini-provider', model: 'gemini-2.5-flash', name: 'gemini-2.5-flash', parameterSizeB: 70 },
+    ],
+    strategist: [
+      { provider: 'gemini-provider', model: 'gemini-2.5-pro', name: 'gemini-2.5-pro', parameterSizeB: 500 },
+      { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview', name: 'gemini-3.1-pro-preview', parameterSizeB: 500 },
+    ],
+    selectedTactical: { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
+    selectedStrategist: { provider: 'gemini-provider', model: 'gemini-2.5-pro', name: 'gemini-2.5-pro', parameterSizeB: 500 },
+    currentTactical: null,
+    currentStrategist: null,
+  } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
+  const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
+  const selectChatRoutes = vi.fn(async (_routes: ChatModelRouteSelection) => ({ ok: true as const, value: undefined }))
+  render(<ModelSelect
+    locked={false}
+    available
+    directory={directory}
+    load={vi.fn()}
+    select={vi.fn()}
+    selectChatRoutes={selectChatRoutes}
+    t={t}
+  />)
+
+  const trigger = screen.getByRole('button', { name: /选择 Chat 模型/ })
+  expect(trigger.textContent).toContain('gemini-3-flash-preview/gemini-2.5-pro')
+  expect(trigger.getAttribute('aria-label')).toContain('最智能')
+  const intelligence = screen.getByRole<HTMLSelectElement>('combobox', { name: '智能等级' })
+  expect(Array.from(intelligence.options, option => [option.value, option.text])).toEqual([
+    ['low', '最快'], ['medium', '均衡'], ['high', '最智能'], ['custom', '自定义'],
+  ])
+  fireEvent.click(intelligence)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.change(intelligence, { target: { value: 'medium' } })
+  expect(selectChatRoutes).toHaveBeenCalledWith({
+    tactical: chatRoutes.selectedTactical,
+    strategist: chatRoutes.selectedStrategist,
+  }, true, 'medium', true)
+  expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+  fireEvent.click(trigger)
+
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(screen.queryByRole('menu')).toBeNull()
+  const tactical = screen.getByRole('combobox', { name: '战术模型' }) as HTMLSelectElement
+  const strategist = screen.getByRole('combobox', { name: '战略模型' }) as HTMLSelectElement
+  expect(Array.from(tactical.options).map(option => option.textContent)).toEqual(['gemini-3-flash-preview', 'gemini-2.5-flash'])
+  expect(Array.from(strategist.options).map(option => option.textContent)).toEqual(['gemini-2.5-pro', 'gemini-3.1-pro-preview'])
+  fireEvent.change(tactical, { target: { value: 'gemini-provider\u0000gemini-2.5-flash' } })
+  fireEvent.change(strategist, { target: { value: 'gemini-provider\u0000gemini-3.1-pro-preview' } })
+  const autoCycle = screen.getByRole('switch', { name: '自动轮换模型' })
+  expect(autoCycle.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(autoCycle)
+  fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+  await waitFor(() => {
+    expect(selectChatRoutes).toHaveBeenCalledWith({
+      tactical: { provider: 'gemini-provider', model: 'gemini-2.5-flash' },
+      strategist: { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview' },
+    }, false, 'high', true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+it('strips provider prefixes from Chat model labels', () => {
+  const chatRoutes = {
+    tactical: [{ provider: 'nvidia', model: 'nvidia/meta/llama-3.1-8b-instruct', name: 'nvidia/meta/llama-3.1-8b-instruct' }],
+    strategist: [{ provider: 'nvidia', model: 'nvidia/mistralai/mixtral-8x22b-instruct-v0.1', name: 'nvidia/mistralai/mixtral-8x22b-instruct-v0.1' }],
+    selectedTactical: { provider: 'nvidia', model: 'nvidia/meta/llama-3.1-8b-instruct', name: 'nvidia/meta/llama-3.1-8b-instruct' },
+    selectedStrategist: { provider: 'nvidia', model: 'nvidia/mistralai/mixtral-8x22b-instruct-v0.1', name: 'nvidia/mistralai/mixtral-8x22b-instruct-v0.1' },
+    currentTactical: null,
+    currentStrategist: null,
+  } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
+  const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
+  render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} selectChatRoutes={vi.fn()} t={t} />)
+
+  expect(screen.getByRole('button', { name: /选择 Chat 模型/ }).textContent).toContain('llama-3.1-8b-instruct/mixtral-8x22b-instruct-v0.1')
+  expect(screen.getByRole('button', { name: /选择 Chat 模型.*最智能/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /选择 Chat 模型/ }))
+  expect(Array.from((screen.getByRole('combobox', { name: '战术模型' }) as HTMLSelectElement).options).map(option => option.textContent))
+    .toEqual(['llama-3.1-8b-instruct'])
+  expect(Array.from((screen.getByRole('combobox', { name: '战略模型' }) as HTMLSelectElement).options).map(option => option.textContent))
+    .toEqual(['mixtral-8x22b-instruct-v0.1'])
+})
+
+it('does not open the provider menu when a Chat catalog has no route payload', () => {
+  const load = vi.fn()
+  const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true }))
+  render(<ModelSelect
+    locked={false}
+    available
+    directory={directory}
+    load={load}
+    select={vi.fn()}
+    selectChatRoutes={vi.fn()}
+    t={t}
+  />)
+
+  const trigger = screen.getByRole('button', { name: 'Chat 模型不可用，重新加载模型' })
+  expect(trigger.textContent).toBe('不可用')
+  expect(trigger.getAttribute('aria-haspopup')).toBeNull()
+  fireEvent.click(trigger)
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(load).toHaveBeenCalledTimes(1)
 })

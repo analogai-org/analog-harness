@@ -325,7 +325,10 @@ export class ApiSessionAgentController {
     }
     agent.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
       const chat = await readChatModels()
-      if (chat !== null) picked = { provider: 'deepseek-official', model: chat.active.model }
+      if (chat !== null) picked = {
+        provider: chat.activeRoute.provider,
+        model: chat.activeRoute.model,
+      }
       return next()
     }, { prepend: true })
     installModelSelection(agent.ctx, selection)

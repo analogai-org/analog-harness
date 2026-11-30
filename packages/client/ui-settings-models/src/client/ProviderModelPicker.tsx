@@ -61,11 +61,14 @@ export function ProviderModelPicker({ providerId, value, onChange, t, loadModels
     : !loading && models.length === 0 ? t('providerModelCatalogEmpty') : ''
   const selected = models.some(model => model.id === value) ? value : ''
 
+  const selectId = useId()
   return <div>
     <div className={styles['providerModelPicker']}>
-      <label className={styles['formGroup']}>
+      <label className={styles['formGroup']} htmlFor={selectId}>
         <span className={styles['formLabel']}>{t('providerModelCatalog')}</span>
         <select
+          id={selectId}
+          role="combobox"
           className={`${styles['formSelect']} ${styles['selectInput']}`}
           value={selected}
           disabled={loading && models.length === 0}

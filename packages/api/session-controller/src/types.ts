@@ -167,12 +167,62 @@ export interface ModelCatalogFailure {
 /** Host-generation model catalog and the default used by unconfigured Sessions. */
 export interface ModelCatalog {
   readonly default: ModelSelection
+  /** Whether this catalog is owned by the local Chat routing service. */
+  readonly chatMode?: boolean
   /** Chat's main model; null means Chat has no available selection. Omission identifies other catalog sources. */
   readonly active?: ModelSelection | null
+  /** Chat's independently selected tactical and strategist routes. */
+  readonly chatRoutes?: ChatModelRoutes
   /** Provider routes with at least one currently available catalog model. */
   readonly routableProviders: readonly string[]
   readonly groups: readonly ModelProviderGroup[]
   readonly failures: readonly ModelCatalogFailure[]
+}
+
+/** One concrete model option in a Chat routing role. */
+export interface ChatModelRoute {
+  readonly provider: string
+  readonly model: string
+  readonly name: string
+  readonly parameterSizeB?: number
+}
+
+/** Chat's two independently selected routing roles and their available options. */
+export interface ChatModelRoutes {
+  readonly tactical: readonly ChatModelRoute[]
+  readonly strategist: readonly ChatModelRoute[]
+  readonly selectedTactical: ChatModelRoute | null
+  readonly selectedStrategist: ChatModelRoute | null
+  /** The next tactical and strategist nodes in Chat's circular route rings. */
+  readonly currentTactical: ChatModelRoute | null
+  readonly currentStrategist: ChatModelRoute | null
+  /** The last node that completed a request successfully for each role. */
+  readonly lastServedTactical?: ChatModelRoute | null
+  readonly lastServedStrategist?: ChatModelRoute | null
+  /** Whether Chat advances route cursors and fails over after provider errors. */
+  readonly autoCycleModels?: boolean
+  readonly intelligenceLevel?: 'low' | 'medium' | 'high' | 'custom'
+  readonly autoIntelligence?: boolean
+}
+
+/** Two concrete Chat routes submitted together by the composer dialog. */
+export interface ChatModelRouteSelection {
+  readonly tactical: ModelSelection
+  readonly strategist: ModelSelection
+  readonly intelligenceLevel?: 'low' | 'medium' | 'high' | 'custom' | undefined
+  readonly autoIntelligence?: boolean | undefined
+}
+
+/** Chat route update request. */
+export interface SessionSelectChatModelsRequest extends ChatModelRouteSelection {
+  readonly sessionId: SessionId
+  /** Optional per-user Chat routing preference changed with the route pair. */
+  readonly autoCycleModels?: boolean
+}
+
+/** Accepted Chat route update. */
+export interface SessionSelectChatModelsValue {
+  readonly selected: ChatModelRouteSelection
 }
 
 /** One client-requested mutation of a still-pending queue item. */

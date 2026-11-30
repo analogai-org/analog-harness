@@ -168,6 +168,118 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
+.chatDialog {
+  width: min(520px, calc(100vw - 48px));
+}
+
+.chatFields {
+  display: grid;
+  gap: 16px;
+}
+
+.chatField {
+  display: grid;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.chatSelect {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+.chatOptions {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.chatOptionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.chatOptionTitle {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.chatOptionHint,
+.chatCursorStatus {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.chatCursorStatus {
+  display: grid;
+  gap: 2px;
+}
+
+.settingsLink {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 0;
+  color: var(--dsw-alias-state-business-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+}
+
+.settingsLink:hover,
+.settingsLink:focus-visible {
+  color: var(--dsw-alias-label-primary);
+}
+
+.settingsLink[aria-disabled='true'] {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+
+.intelligenceTriggerSelect {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 16px 0 4px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%238e8e93' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 2px center;
+}
+
+.intelligenceTriggerSelect:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+}
+
+.intelligenceTriggerSelect:disabled {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+
 .status,
 .empty {
   padding: 8px;

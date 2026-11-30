@@ -24,6 +24,7 @@ const api: WelcomeApi = {
     return () => { ipcRenderer.removeListener(WELCOME_IPC.state, receive) }
   },
   saveSetup: (params: AnalogSetupParams) => ipcRenderer.invoke(WELCOME_IPC.saveSetup, params) as Promise<AnalogSetupResult>,
+  focusWelcome: () => ipcRenderer.invoke(WELCOME_IPC.focusWelcome) as Promise<void>,
   openExternal: (url: string) => ipcRenderer.invoke(WELCOME_IPC.openExternal, url) as Promise<void>,
   saveApiKey: (value: string) => ipcRenderer.invoke(WELCOME_IPC.saveApiKey, value) as Promise<WelcomeSaveResult>,
   skip: () => ipcRenderer.invoke(WELCOME_IPC.skip) as Promise<void>,

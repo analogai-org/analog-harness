@@ -626,6 +626,20 @@ describe('Cordis provider composition', () => {
     await fiber.dispose()
     expect(ctx.llm.listProviders()).toEqual([])
   })
+
+  it('does not require DeepSeek credentials for the local Chat transport', async () => {
+    const { ctx } = await context()
+    const request = vi.fn<typeof fetch>(async (_input, init) => {
+      expect(new Headers(init?.headers).has('x-api-key')).toBe(false)
+      return new Response(sse(textEvents), { headers: { 'content-type': 'text/event-stream' } })
+    })
+    vi.stubGlobal('fetch', request)
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(Messages, { baseURL: 'http://127.0.0.1:8071/v1' })
+
+    await chunks(ctx.llm.stream(options({ model: 'gpt-6-astra' })))
+    expect(request).toHaveBeenCalledOnce()
+  })
 })
 
 it('rejects invalid catalog context windows at the options resolver', () => {

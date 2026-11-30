@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Welcome } from '../src/client/WelcomePage.tsx'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { WelcomeSaveResult, WelcomeNotice } from '../src/welcome-api.ts'
@@ -25,6 +25,8 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
     ...resolveDesktopLocale(language),
     saveApiKey: vi.fn<(value: string) => Promise<WelcomeSaveResult>>().mockResolvedValue({ ok: true }),
     saveSetup: vi.fn().mockResolvedValue({ ok: true }),
+    openExternal: vi.fn(async (_url: string) => {}),
+    focusWelcome: vi.fn(async () => {}),
     skip: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   }
   const mounted = render(<Welcome api={api} />)
@@ -341,4 +343,70 @@ it('reports each return to the welcome entry once, including account cancellatio
   fireEvent.click(view.button('#sign-in'))
   await act(async () => { pending.resolve({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null }) })
   expect(view.api.analytics.mock.calls.map(([action]) => action)).toEqual(['auth_page_click', 'auth_page_view', 'auth_page_click', 'auth_page_view'])
+})
+
+it('lets the user skip a rejected Google key and retry with the other providers', async () => {
+  const view = mount('en')
+  view.api.saveSetup.mockResolvedValueOnce({
+    ok: false, providerType: 'gemini', error: 'gemini returned no models',
+  })
+  const skip = () => fireEvent.click(screen.getByRole('link', { name: view.api.messages.freeSkipProvider }))
+  const enterFreeKey = (value: string) => {
+    fireEvent.change(screen.getByLabelText(view.api.messages.freeApiKey), { target: { value } })
+    fireEvent.click(view.button('#step1-next-btn'))
+  }
+
+  fireEvent.click(view.button('#start-config-btn'))
+  fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'deepseek' } })
+  fireEvent.change(screen.getByLabelText('API Key', { exact: true }), { target: { value: 'primary-key' } })
+  fireEvent.click(view.button('#step1-next-btn'))
+  expect(screen.getByRole('heading', { name: view.api.messages.setupFallbackTitle })).toBeTruthy()
+  fireEvent.click(view.button('#add-fallback-btn'))
+  enterFreeKey('openrouter-key')
+  skip()
+  enterFreeKey('google-key')
+  fireEvent.click(view.button('#finish-btn'))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('gemini returned no models')
+  expect(view.api.saveSetup.mock.calls[0]?.[0].freeProviders).toMatchObject([
+    { providerType: 'openrouter' }, { providerType: 'gemini' },
+  ])
+  skip()
+  fireEvent.click(view.button('#finish-btn'))
+  expect(view.api.saveSetup.mock.calls[1]?.[0]).toMatchObject({
+    providerType: 'deepseek',
+    providerApiKey: 'primary-key',
+    freeProviders: [{ providerType: 'openrouter' }],
+  })
+})
+
+it('lets a user launch with just their primary provider', () => {
+  const view = mount('en')
+  fireEvent.click(view.button('#start-config-btn'))
+  fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'deepseek' } })
+  fireEvent.change(screen.getByLabelText('API Key', { exact: true }), { target: { value: 'primary-key' } })
+  fireEvent.click(view.button('#step1-next-btn'))
+  fireEvent.click(view.button('#skip-fallback-btn'))
+  fireEvent.click(view.button('#finish-btn'))
+  expect(view.api.saveSetup).toHaveBeenCalledWith(expect.objectContaining({
+    providerType: 'deepseek',
+    providerApiKey: 'primary-key',
+    freeProviders: [],
+  }))
+})
+
+it('foregrounds Desktop and advances after an OAuth connection finishes', async () => {
+  let connected = false
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json({
+    connected: connected && url.includes('/openai/status'),
+  })))
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const view = mount('en')
+  fireEvent.click(view.button('#start-config-btn'))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Connect' })[0]!)
+  expect(view.api.openExternal).toHaveBeenCalledWith(expect.stringContaining('desktop_setup=true'))
+  connected = true
+  expect(await screen.findByRole('heading', { name: view.api.messages.setupFallbackTitle }, { timeout: 2500 })).toBeTruthy()
+  expect(view.api.focusWelcome).toHaveBeenCalledTimes(1)
+  expect(view.api.saveSetup).not.toHaveBeenCalled()
 })

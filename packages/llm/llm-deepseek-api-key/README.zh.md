@@ -11,7 +11,7 @@ kind: "package-reference"
 
 为 `deepseek-official` 注册独立的鉴权和模型发现插件。通过 [llm-deepseek](../llm-deepseek/README.zh.md) 共用 Messages 请求实现；本包拥有凭据解析和目录可用性判断。
 
-鉴权解析将验证后的 API key 放入 `x-api-key`，供 Messages 和 Files 请求共同使用。
+鉴权解析将验证后的 API key 放入 `x-api-key`，供 Messages 和 Files 请求共同使用。监听回环端口 `8071` 的本地 Chat 传输不需要鉴权；发送到该端点的请求不需要 `DEEPSEEK_API_KEY`。
 
 ## 目录
 

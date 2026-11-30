@@ -75,6 +75,7 @@ async function ensureAnalogChatBackend(): Promise<void> {
         env: {
           ...process.env,
           PORT: '8071',
+          ENVIRONMENT: process.env.ENVIRONMENT ?? 'production',
         },
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -115,7 +116,7 @@ async function ensureAnalogChatBackend(): Promise<void> {
           env: {
             ...process.env,
             PORT: '8071',
-            ...(process.env.ENVIRONMENT ? { ENVIRONMENT: process.env.ENVIRONMENT } : {}),
+            ENVIRONMENT: process.env.ENVIRONMENT ?? 'production',
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         })

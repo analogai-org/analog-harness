@@ -696,9 +696,11 @@ describe('Web session model selection', () => {
     const saveDefault = vi.fn()
     const send = vi.fn(async (input: string, init?: RequestInit) => {
       if (input.endsWith('/v1/models')) return Response.json({ data: [
-        { id: 'current-fast', provider: 'openai', type: 'fast' },
-        { id: 'current-main', provider: 'anthropic', type: 'reasoning' },
+        { id: 'current-fast', provider: 'openai', type: 'fast', roles: ['fast'] },
+        { id: 'current-main', provider: 'anthropic', type: 'reasoning', roles: ['reasoning'] },
       ] })
+      if (input.endsWith('/selected-models')) return Response.json({ tactical: { name: 'current-fast' }, strategist: { name: 'current-main' } })
+      if (input.endsWith('/models/routing-status')) return Response.json({ fast: { name: 'current-fast' }, reasoning: { name: 'current-main' } })
       if (input.endsWith('/task-models')) return Response.json({ agent_execution: { model_type: 'reasoning' } })
       if (input.endsWith('/task-models/agent_execution') && init?.method === 'PUT') {
         return Response.json({ status: failed ? 'failed' : 'success' }, { status: failed ? 500 : 200 })
@@ -711,7 +713,7 @@ describe('Web session model selection', () => {
       saveDefaultModelSelection: saveDefault,
     })
     const before = ctx.sessions.get(sessionId)?.seq
-    const result = await remote.selectModel({ sessionId, provider: 'openai', model: 'current-fast' })
+    const result = await remote.selectModel({ sessionId, provider: 'deepseek-official', model: 'current-fast' })
     expect(result.ok).toBe(!failed)
     expect(currentSelection(ctx, sessionId).model).toBe('saved-old-model')
     expect(ctx.sessions.get(sessionId)?.seq).toBe(before)
@@ -727,9 +729,11 @@ describe('Web session model selection', () => {
     onTestFinished(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       if (input.endsWith('/v1/models')) return Response.json({ data: [
-        { id: 'current-fast', provider: 'openai', type: 'fast' },
-        { id: 'current-main', provider: 'anthropic', type: 'reasoning' },
+        { id: 'current-fast', provider: 'openai', type: 'fast', roles: ['fast'] },
+        { id: 'current-main', provider: 'anthropic', type: 'reasoning', roles: ['reasoning'] },
       ] })
+      if (input.endsWith('/selected-models')) return Response.json({ tactical: { name: 'current-fast' }, strategist: { name: 'current-main' } })
+      if (input.endsWith('/models/routing-status')) return Response.json({ fast: { name: 'current-fast' }, reasoning: { name: 'current-main' } })
       if (input.endsWith('/task-models')) return Response.json({ agent_execution: { model_type: 'reasoning' } })
       throw new Error(`Unexpected fixture request: ${input}`)
     }))

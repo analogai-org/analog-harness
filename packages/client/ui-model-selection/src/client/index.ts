@@ -11,7 +11,7 @@
  * history outside the direct-parent continuation path.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
-import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ChatModelRouteSelection, ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { CommandUiContract, SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
@@ -183,6 +183,9 @@ export function apply(ctx: ClientContext): void {
           },
           select: (selection: ModelSelection) => available
             ? directory.select(selection)
+            : Promise.resolve(undefined),
+          selectChatRoutes: (routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean) => available
+            ? directory.selectChatRoutes(routes, autoCycleModels, intelligenceLevel, autoIntelligence)
             : Promise.resolve(undefined),
         }
       },

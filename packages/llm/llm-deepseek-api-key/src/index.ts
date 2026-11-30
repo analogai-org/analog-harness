@@ -14,6 +14,12 @@ export const inject = ['llm']
 
 const PROVIDER = 'deepseek-official'
 
+function isLocalChatEndpoint(baseURL: string): boolean {
+  const url = new URL(baseURL)
+  return url.port === '8071'
+    && (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]')
+}
+
 export function apply(ctx: Context, config: Config): void {
   const options = () => resolveAdapterOptions(plainOptions(config), launchEnvironmentOf(ctx))
   options()
@@ -38,7 +44,9 @@ export function apply(ctx: Context, config: Config): void {
   ])
   registerDeepSeekProvider(ctx, PROVIDER, {
     options, providerName: 'DeepSeek',
-    resolveAuth: async connection => ({ headers: { 'x-api-key': await resolveApiKey(connection) } }),
+    resolveAuth: async connection => isLocalChatEndpoint(connection.baseURL)
+      ? { headers: {} }
+      : { headers: { 'x-api-key': await resolveApiKey(connection) } },
     discoverModels: async (provider) => {
       const connection = options()
       if (connection.models && connection.models.length > 0) {

@@ -5,36 +5,12 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import type { LlmModelInfo } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
-import { readChatModels } from './chat-models.ts'
+import { CHAT_ROUTING_PROVIDER, readChatModels } from './chat-models.ts'
 import type {
   ModelCatalog,
   ModelReasoning,
   ModelSelection,
 } from './types.ts'
-
-function formatProviderName(provider: string): string {
-  const map: Record<string, string> = {
-    openai: 'OpenAI',
-    deepseek: 'DeepSeek',
-    anthropic: 'Anthropic',
-    gemini: 'Google Gemini',
-    google: 'Google',
-    groq: 'Grok',
-    grok: 'Grok',
-    mistral: 'Mistral AI',
-    ollama: 'Ollama',
-    openrouter: 'OpenRouter',
-    xai: 'xAI',
-    bedrock: 'AWS Bedrock',
-    azure: 'Azure OpenAI',
-    cohere: 'Cohere',
-    together_ai: 'Together AI',
-    together: 'Together AI',
-    perplexity: 'Perplexity',
-  }
-  const lower = provider.toLowerCase()
-  return map[lower] || provider.charAt(0).toUpperCase() + provider.slice(1)
-}
 
 /**
  * Build the browser model catalog without requiring a Session.
@@ -48,47 +24,25 @@ export async function buildModelCatalog(
 ): Promise<ModelCatalog> {
   const chat = await readChatModels()
   if (chat !== null) {
-    const microserviceModels = chat.models
-    const providerMap = new Map<
-      string,
-      {
-        id: string
-        name: string
-        models: Array<{
-          id: string
-          name: string
-          description?: string
-          reasoning?: ModelReasoning
-        }>
-      }
-    >()
-
-    for (const m of microserviceModels) {
-      const providerId = m.provider
-      const providerName = formatProviderName(providerId)
-      let group = providerMap.get(providerId)
-      if (group === undefined) {
-        group = {
-          id: providerId,
-          name: providerName,
-          models: [],
-        }
-        providerMap.set(providerId, group)
-      }
-      const description = m.type === 'reasoning' ? 'Reasoning' : 'Fast'
-
-      group.models.push({
-        id: m.id,
-        name: m.id,
-        description,
-      })
-    }
-
-    const groups = Array.from(providerMap.values()).filter(g => g.models.length > 0)
+    const groups = [{
+      id: CHAT_ROUTING_PROVIDER,
+      name: 'Chat models',
+      models: (['fast', 'reasoning'] as const).flatMap(type => {
+        const route = chat.routes[type]
+        if (route === undefined) return []
+        return [{
+          id: type === 'fast' ? 'tactical' : 'strategist',
+          name: route.model,
+          description: `${route.provider}/${route.model}`,
+        }]
+      }),
+    }].filter(group => group.models.length > 0)
     if (groups.length > 0) {
       return {
         default: { ...chat.active },
+        chatMode: true,
         active: { ...chat.active },
+        chatRoutes: chat.chatRoutes,
         routableProviders: groups.map(group => group.id),
         groups,
         failures: [],
@@ -170,8 +124,13 @@ export async function buildModelCatalog(
  * @returns whether the exact model is currently advertised as available.
  */
 export async function modelAvailable(ctx: Context, selection: ModelSelection): Promise<boolean> {
-  const microserviceModels = (await readChatModels())?.models
+  const chat = await readChatModels()
+  const microserviceModels = chat?.models
   if (microserviceModels && microserviceModels.length > 0) {
+    if (selection.provider === CHAT_ROUTING_PROVIDER) {
+      const selectedType = selection.model === 'tactical' ? 'fast' : selection.model === 'strategist' ? 'reasoning' : undefined
+      return selectedType !== undefined && chat.routes[selectedType] !== undefined
+    }
     return microserviceModels.some(model => model.provider === selection.provider.toLowerCase()
       && model.id === selection.model)
   }

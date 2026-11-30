@@ -1,7 +1,8 @@
 /** Session commands whose activation policy is explicit at each Remote method. */
 
 import { buildModelCatalog, modelAvailable } from './catalog.ts'
-import { readChatModels, selectChatMainModel } from './chat-models.ts'
+import { readChatModels, selectChatMainModel, selectChatRoutes } from './chat-models.ts'
+import type { ChatModelRouteSelection } from './types.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -50,6 +51,8 @@ import type {
   SessionRenameValue,
   SessionSelectModelRequest,
   SessionSelectModelValue,
+  SessionSelectChatModelsRequest,
+  SessionSelectChatModelsValue,
   SessionUpdateQueueRequest,
   SessionUpdateQueueValue,
   SessionRequestId,
@@ -195,6 +198,38 @@ export class SessionCommandController {
         )
       }
     })
+  }
+
+  /**
+   * Save Chat's tactical and strategist routes as one user action.
+   * @param request - Session identity and both concrete Chat model routes.
+   * @returns the two routes accepted by Chat.
+   */
+  async selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue> {
+    const catalog = await buildModelCatalog(this.ctx)
+    if (catalog.active === undefined) {
+      throw new RemoteError('session/model-unavailable', 'Chat model routing is unavailable', { provider: 'chat-routing', model: 'routes' })
+    }
+    if (catalog.active === null || catalog.chatRoutes === undefined) {
+      throw new RemoteError('session/model-unavailable', 'Chat model routing is unavailable', { provider: 'chat-routing', model: 'routes' })
+    }
+    try {
+      const routes: ChatModelRouteSelection = {
+        tactical: request.tactical,
+        strategist: request.strategist,
+        intelligenceLevel: request.intelligenceLevel,
+        autoIntelligence: request.autoIntelligence,
+      }
+      await selectChatRoutes(
+        routes,
+        request.autoCycleModels,
+        request.intelligenceLevel,
+        request.autoIntelligence,
+      )
+      return { selected: { tactical: request.tactical, strategist: request.strategist } }
+    } catch (error) {
+      throw new RemoteError('session/model-unavailable', error instanceof Error ? error.message : String(error), { provider: 'chat-routing', model: 'routes' })
+    }
   }
 
   /**
@@ -351,8 +386,11 @@ export class SessionCommandController {
         const chat = await readChatModels()
         if (chat !== null) {
           const current = this.agents.selectionFor(agent).current
-          if (current.provider !== 'deepseek-official' || current.model !== chat.active.model) {
-            this.agents.selectionFor(agent).current = { provider: 'deepseek-official', model: chat.active.model }
+          if (current.provider !== chat.activeRoute.provider || current.model !== chat.activeRoute.model) {
+            this.agents.selectionFor(agent).current = {
+              provider: chat.activeRoute.provider,
+              model: chat.activeRoute.model,
+            }
           }
         }
         if (hasImage) {

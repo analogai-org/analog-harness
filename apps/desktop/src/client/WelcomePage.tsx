@@ -1,4 +1,4 @@
-/** Desktop welcome presentation; Minimalist 2-step Analog AI onboarding wizard using DeepSeek UI design. */
+/** Desktop setup for primary providers and optional free fallback models. */
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/StateDot.tsx'
@@ -15,6 +15,7 @@ interface ProviderPreset {
 interface OAuthStatus {
   connected: boolean
   account_email?: string
+  expires_at?: number
   expires_in?: number
   tool?: string
 }
@@ -117,6 +118,8 @@ const PRESET_MODELS: Record<string, Array<{ id: string; name?: string }>> = {
   ],
 }
 
+void PRESET_MODELS
+
 const DEFAULT_WELCOME_PRESETS: Record<string, ProviderPreset> = {
   openai_oauth: {
     name: 'OpenAI Subscription (Codex)',
@@ -197,25 +200,29 @@ const DEFAULT_WELCOME_PRESETS: Record<string, ProviderPreset> = {
   },
 }
 
+const FREE_PROVIDER_STEPS = [
+  { type: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys', instructionKey: 'freeOpenRouterInstructions' },
+  { type: 'nvidia', name: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', keyUrl: 'https://build.nvidia.com/settings/api-keys', instructionKey: 'freeNvidiaInstructions' },
+  { type: 'gemini', name: 'Google AI Studio', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', keyUrl: 'https://aistudio.google.com/app/apikey', instructionKey: 'freeGeminiInstructions' },
+] as const
+
 export function Welcome({ api }: { api: WelcomeApi }) {
-  // Step 0: Welcome overview with "Start Configuration" button
-  // Step 1: Add Providers
-  // Step 2: Add Teacher & Student models
-  const [step, setStep] = useState<0 | 1 | 2>(0)
+  const [step, setStep] = useState<'entry' | 'primary' | 'fallbackOffer' | 'fallback' | 'ready'>('entry')
+  const [includePrimary, setIncludePrimary] = useState(true)
+  const [freeProviderIndex, setFreeProviderIndex] = useState(0)
+  const [freeKeys, setFreeKeys] = useState<Record<string, string>>({})
+  const [freeKey, setFreeKey] = useState('')
   const providers = DEFAULT_WELCOME_PRESETS
+  const messages = api.messages
   const [providerType, setProviderType] = useState('openai_oauth')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState(DEFAULT_WELCOME_PRESETS.openai_oauth?.baseUrl || '')
-  const [teacherModel, setTeacherModel] = useState(DEFAULT_WELCOME_PRESETS.openai_oauth?.teacherModel || 'gpt-6-astra')
-  const [studentModel, setStudentModel] = useState(DEFAULT_WELCOME_PRESETS.openai_oauth?.studentModel || 'gpt-6-luna')
-  const [availableModels, setAvailableModels] = useState<Array<{ id: string; name?: string }>>(
-    PRESET_MODELS.openai_oauth || []
-  )
 
   // OAuth statuses
   const [openAIAuth, setOpenAIAuth] = useState<OAuthStatus | null>(null)
   const [anthropicAuth, setAnthropicAuth] = useState<OAuthStatus | null>(null)
   const [loggingInProvider, setLoggingInProvider] = useState<'openai' | 'anthropic' | null>(null)
+  const previousOAuthExpiry = useRef<number | undefined>(undefined)
 
   const [busy, setBusy] = useState(false)
   const [statusMessage, setStatusMessage] = useState('')
@@ -231,7 +238,8 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       if (mounted.current && oRes && oRes.ok) {
         const data = await oRes.json()
         setOpenAIAuth({
-          connected: Boolean(data.connected),
+          connected: Boolean(data.connected) && data.is_expired !== true,
+          expires_at: data.expires_at,
           account_email: data.account_email,
           expires_in: data.expires_in,
           tool: data.tool,
@@ -240,7 +248,8 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       if (mounted.current && aRes && aRes.ok) {
         const data = await aRes.json()
         setAnthropicAuth({
-          connected: Boolean(data.connected),
+          connected: Boolean(data.connected) && data.is_expired !== true,
+          expires_at: data.expires_at,
           account_email: data.account_email,
           expires_in: data.expires_in,
           tool: data.tool,
@@ -257,98 +266,63 @@ export function Welcome({ api }: { api: WelcomeApi }) {
 
     void checkAuthStatuses()
 
-    const onMessage = (event: MessageEvent) => {
-      if (
-        event.data?.type === 'openai_oauth_success' ||
-        event.data?.type === 'anthropic_oauth_success' ||
-        event.data?.type === 'oauth_success'
-      ) {
-        void checkAuthStatuses()
-        setLoggingInProvider(null)
-      }
-    }
-    window.addEventListener('message', onMessage)
-
-    return () => {
-      mounted.current = false
-      window.removeEventListener('message', onMessage)
-    }
-  }, [providerType])
+    return () => { mounted.current = false }
+  }, [])
 
   useEffect(() => {
-    const presetList = PRESET_MODELS[providerType] || []
-    setAvailableModels(presetList)
-
+    if (step !== 'primary' || !loggingInProvider) return
     const controller = new AbortController()
-    const fetchBackendModels = async () => {
-      try {
-        const res = await fetch(`${CHAT_BASE_URL}/v1/providers/${encodeURIComponent(providerType)}/models`, {
-          signal: controller.signal,
-        })
-        if (res.ok) {
-          const body: unknown = await res.json()
-          if (body && typeof body === 'object' && 'data' in body && Array.isArray(body.data)) {
-            const fetched = body.data.flatMap((item: unknown) => {
-              if (item === null || typeof item !== 'object' || !('id' in item) || typeof item.id !== 'string' || !item.id.trim()) return []
-              return [{ id: item.id, ...('name' in item && typeof item.name === 'string' ? { name: item.name } : {}) }]
-            })
-            if (fetched.length > 0 && !controller.signal.aborted) {
-              setAvailableModels(fetched)
-            }
-          }
-        }
-      } catch {
-        // Fall back to presetList silently
+    const deadline = Date.now() + 120_000
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(3000)])
+      const status = await fetch(`${CHAT_BASE_URL}/v1/auth/${loggingInProvider}/status`, { signal })
+        .then(response => response.ok ? response.json() : null)
+        .catch(() => null)
+      if (controller.signal.aborted) return
+      if (status?.connected && status.is_expired !== true
+        && (previousOAuthExpiry.current === undefined || status.expires_at !== previousOAuthExpiry.current)) {
+        setLoggingInProvider(null)
+        setIncludePrimary(true)
+        setStep('fallbackOffer')
+        void checkAuthStatuses()
+        void api.focusWelcome?.().catch(() => undefined)
+        return
       }
+      if (Date.now() < deadline) timer = setTimeout(() => { void poll() }, 1000)
+      else setLoggingInProvider(null)
     }
-    void fetchBackendModels()
-    return () => { controller.abort() }
-  }, [providerType])
+    timer = setTimeout(() => { void poll() }, 1000)
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [api, loggingInProvider, step])
 
   const handleOAuthLogin = async (pType: 'openai' | 'anthropic') => {
-    setLoggingInProvider(pType)
     setError('')
+    const previous = pType === 'openai' ? openAIAuth : anthropicAuth
+    previousOAuthExpiry.current = previous?.connected ? previous.expires_at : undefined
+    setLoggingInProvider(pType)
     try {
-      await fetch(`${CHAT_BASE_URL}/v1/auth/${pType}/tools/login?agent_id=default`, {
-        method: 'POST',
+      void fetch(`${CHAT_BASE_URL}/v1/auth/${pType}/tools/login?agent_id=default`, {
+        method: 'POST', signal: AbortSignal.timeout(3000),
       }).catch(() => null)
-
-      const loginUrl = `${CHAT_BASE_URL}/v1/auth/${pType}/login?agent_id=default`
-      const popup = window.open(loginUrl, `${pType}_oauth_popup`, 'width=620,height=750,menubar=no,toolbar=no')
-
-      let elapsed = 0
-      const interval = setInterval(async () => {
-        elapsed += 1000
-        try {
-          const res = await fetch(`${CHAT_BASE_URL}/v1/auth/${pType}/status`).then((r) => r.json()).catch(() => null)
-          if (res?.connected) {
-            clearInterval(interval)
-            setLoggingInProvider(null)
-            await checkAuthStatuses()
-            return
-          }
-        } catch {
-          // ignore
-        }
-        if (elapsed > 45000 || popup?.closed) {
-          clearInterval(interval)
-          setLoggingInProvider(null)
-          await checkAuthStatuses()
-        }
-      }, 1000)
+      const loginUrl = `${CHAT_BASE_URL}/v1/auth/${pType}/login?agent_id=default&create_provider=false&desktop_setup=true`
+      if (api.openExternal) await api.openExternal(loginUrl)
+      else window.open(loginUrl, `${pType}_oauth_popup`)
     } catch (err: unknown) {
-      setError(`Failed to launch ${pType} login: ${err instanceof Error ? err.message : String(err)}`)
-      setLoggingInProvider(null)
+      if (mounted.current) {
+        setLoggingInProvider(null)
+        setError(`Failed to launch ${pType} login: ${err instanceof Error ? err.message : String(err)}`)
+      }
     }
   }
 
   function handleProviderChange(type: string) {
+    setLoggingInProvider(null)
     setProviderType(type)
+    setApiKey('')
     const preset = providers[type]
     if (preset) {
       setBaseUrl(preset.baseUrl)
-      setTeacherModel(preset.teacherModel)
-      setStudentModel(preset.studentModel)
     }
     setError('')
     if (type === 'openai_oauth' || type === 'anthropic_oauth' || type === 'openai' || type === 'anthropic') {
@@ -357,6 +331,12 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   }
 
   function handleStep1Next() {
+    if (step === 'fallback') {
+      if (!freeProvider || !freeKey.trim()) return
+      setFreeKeys(current => ({ ...current, [freeProvider.type]: freeKey.trim() }))
+      advanceFreeProvider()
+      return
+    }
     if (Object.keys(providers).length === 0) {
       setError('Chat microservice is unavailable. Please ensure the service is running.')
       return
@@ -390,22 +370,32 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     }
 
     setError('')
-    setStep(2)
+    setLoggingInProvider(null)
+    setIncludePrimary(true)
+    setStep('fallbackOffer')
+  }
+
+  function advanceFreeProvider() {
+    setError('')
+    const next = fallbackProviders[freeProviderIndex + 1]
+    if (next === undefined) {
+      setFreeKey('')
+      setStep('ready')
+    } else {
+      setFreeKey(freeKeys[next.type] ?? '')
+      setFreeProviderIndex(index => index + 1)
+    }
+  }
+
+  function handleFreeProviderSkip() {
+    if (busy || !freeProvider) return
+    setFreeKeys(({ [freeProvider.type]: _skipped, ...remaining }) => remaining)
+    advanceFreeProvider()
   }
 
   async function handleSubmit(event?: FormEvent) {
     if (event) event.preventDefault()
     if (busy) return
-
-    if (!teacherModel.trim()) {
-      setError('Please specify a Teacher (Reasoning) model.')
-      return
-    }
-
-    if (!studentModel.trim()) {
-      setError('Please specify a Student (Fast) model.')
-      return
-    }
 
     setBusy(true)
     setError('')
@@ -418,19 +408,18 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           ? 'oauth:anthropic:default'
           : apiKey.trim()
 
-    const effectiveProviderType =
-      providerType === 'openai_oauth'
-        ? 'openai'
-        : providerType === 'anthropic_oauth'
-          ? 'anthropic'
-          : providerType
-
     const params: AnalogSetupParams = {
-      providerType: effectiveProviderType,
-      providerApiKey: effectiveApiKey,
-      providerBaseUrl: baseUrl.trim() || undefined,
-      reasoningModel: teacherModel.trim(),
-      fastModel: studentModel.trim(),
+      ...(includePrimary ? {
+        providerType: primaryType,
+        providerApiKey: effectiveApiKey,
+        providerBaseUrl: baseUrl.trim() || undefined,
+      } : {}),
+      freeProviders: fallbackProviders.map(provider => ({
+        providerType: provider.type,
+        apiKey: freeKeys[provider.type] ?? '',
+        baseUrl: provider.baseUrl,
+        freeOnly: true,
+      })).filter(provider => provider.apiKey),
       agentName: 'Analog Assistant',
     }
 
@@ -438,6 +427,16 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       const result = await api.saveSetup(params)
       if (!mounted.current) return
       if (!result.ok) {
+        if (result.providerType !== undefined) {
+          const index = fallbackProviders.findIndex(provider => provider.type === result.providerType)
+          if (index >= 0) {
+            setFreeProviderIndex(index)
+            setFreeKey(freeKeys[result.providerType] ?? '')
+            setStep('fallback')
+          } else {
+            setStep('primary')
+          }
+        }
         setError(result.error ?? 'Failed to complete Analog AI setup. Please verify the local server.')
         setBusy(false)
         setStatusMessage('')
@@ -465,9 +464,14 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   }
 
   const selectedPreset = providers[providerType]
+  const primaryType = providerType.replace(/_oauth$/, '')
+  const fallbackProviders = FREE_PROVIDER_STEPS.filter(provider => !includePrimary || provider.type !== primaryType)
+  const freeProvider = fallbackProviders[freeProviderIndex]
+  const addingFallback = step === 'fallback'
   const isOpenAIOAuth = providerType === 'openai_oauth'
   const isAnthropicOAuth = providerType === 'anthropic_oauth'
   const isOAuthProvider = isOpenAIOAuth || isAnthropicOAuth
+  const providerError = error && <p className="key-error" role="alert">{error}</p>
   const showBaseUrl = providerType === 'custom' || providerType === 'ollama'
 
   return (
@@ -476,8 +480,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       <main className="welcome">
         <img className="brand" src="assets/analog-logo.png" alt="Analog AI" />
 
-        {/* STEP 0: ENTRY */}
-        {step === 0 && (
+        {step === 'entry' && (
           <>
             <div id="tagline" className="tagline">
               <h1 id="welcome-heading">
@@ -495,34 +498,42 @@ export function Welcome({ api }: { api: WelcomeApi }) {
                 id="start-config-btn"
                 className="primary"
                 type="button"
-                onClick={() => {
-                  setError('')
-                  setStep(1)
-                }}
+                onClick={() => { setError(''); setStep('primary') }}
               >
-                Start Configuration
+                {messages.setupConnectProvider}
               </button>
-              <button
-                id="skip-config-btn"
-                className="secondary"
-                type="button"
-                onClick={() => {
-                  void handleSkip()
-                }}
-              >
-                Skip for now
-              </button>
+              <button className="back" type="button" onClick={() => { void handleSkip() }}>{messages.usageSkip}</button>
             </div>
           </>
         )}
 
-        {/* STEP 1: PROVIDER SETUP */}
-        {step === 1 && (
+        {(step === 'primary' || addingFallback) && (
           <>
-            <div className="key-form">
+            {addingFallback && freeProvider && (
+              <div className="key-form">
+                <header className="key-heading">
+                  <h1>{messages.freeProviderStep.replace('{step}', String(freeProviderIndex + 1)).replace('{total}', String(fallbackProviders.length)).replace('{provider}', freeProvider.name)}</h1>
+                  <p>{messages[freeProvider.instructionKey]}</p>
+                </header>
+                <div className="key-field">
+                  <label htmlFor="free-key-input">{messages.freeApiKey}</label>
+                  <input id="free-key-input" type="password" value={freeKey} disabled={busy} autoFocus
+                    onChange={event => { setFreeKey(event.target.value); setError('') }}
+                    placeholder={messages.freeApiKeyPlaceholder.replace('{provider}', freeProvider.name)} />
+                </div>
+                <a className="text-link" href={freeProvider.keyUrl} onClick={event => {
+                  event.preventDefault()
+                  void api.openExternal?.(freeProvider.keyUrl)
+                }}>
+                  {messages.freeOpenKeyPage.replace('{provider}', freeProvider.name)}
+                </a>
+                {providerError}
+              </div>
+            )}
+            {step === 'primary' && <div className="key-form">
               <header className="key-heading">
-                <h1>Step 1 of 2: Model Provider</h1>
-                <p>Choose your provider and configure credentials</p>
+                <h1>{messages.setupPrimaryTitle}</h1>
+                <p>{messages.setupPrimaryDescription}</p>
               </header>
 
               <div className="key-field">
@@ -552,7 +563,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
                     <button
                       type="button"
                       className="openai-login-btn"
-                      disabled={busy || loggingInProvider === 'openai'}
+                      disabled={busy || loggingInProvider !== null}
                       onClick={() => { void handleOAuthLogin('openai') }}
                     >
                       {loggingInProvider === 'openai' ? 'Connecting…' : 'Connect'}
@@ -581,7 +592,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
                     <button
                       type="button"
                       className="anthropic-login-btn"
-                      disabled={busy || loggingInProvider === 'anthropic'}
+                      disabled={busy || loggingInProvider !== null}
                       onClick={() => { void handleOAuthLogin('anthropic') }}
                     >
                       {loggingInProvider === 'anthropic' ? 'Connecting…' : 'Connect'}
@@ -648,31 +659,51 @@ export function Welcome({ api }: { api: WelcomeApi }) {
                     </>
                   )}
 
-              {error && (
-                <p className="key-error" role="alert">
-                  {error}
-                </p>
-              )}
-            </div>
+              {providerError}
+            </div>}
 
             <div className="actions">
+              {addingFallback && (
+                <a className="text-link" href="#skip-provider" onClick={event => {
+                  event.preventDefault()
+                  handleFreeProviderSkip()
+                }}>
+                  {messages.freeSkipProvider}
+                </a>
+              )}
               <button
                 id="step1-next-btn"
                 className="primary"
                 type="button"
-                disabled={busy}
+                disabled={busy || (addingFallback && !freeKey.trim())}
                 onClick={handleStep1Next}
               >
                 Next
               </button>
+              {!addingFallback && (
+                <a className="text-link" href="#skip-provider" onClick={event => {
+                  event.preventDefault()
+                  setLoggingInProvider(null)
+                  setError('')
+                  setIncludePrimary(false)
+                  setStep('fallbackOffer')
+                }}>{messages.freeSkipProvider}</a>
+              )}
               <button
                 id="step1-back-btn"
                 className="back"
                 type="button"
                 disabled={busy}
                 onClick={() => {
+                  setLoggingInProvider(null)
                   setError('')
-                  setStep(0)
+                  const previous = fallbackProviders[freeProviderIndex - 1]
+                  if (addingFallback && previous) {
+                    setFreeProviderIndex(index => index - 1)
+                    setFreeKey(freeKeys[previous.type] ?? '')
+                  } else {
+                    setStep(addingFallback ? 'fallbackOffer' : 'entry')
+                  }
                 }}
               >
                 Back
@@ -681,85 +712,39 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           </>
         )}
 
-        {/* STEP 2: DISTILLATION MODELS */}
-        {step === 2 && (
+        {step === 'fallbackOffer' && (
+          <>
+            <div className="key-form">
+              <header className="key-heading">
+                <h1>{messages.setupFallbackTitle}</h1>
+                <p>{messages.setupFallbackDescription}</p>
+              </header>
+            </div>
+            <div className="actions">
+              <button id="add-fallback-btn" className="primary" type="button" onClick={() => {
+                const first = fallbackProviders[0]
+                if (!first) return
+                setFreeProviderIndex(0)
+                setFreeKey(freeKeys[first.type] ?? '')
+                setStep('fallback')
+              }}>{messages.setupAddFallback}</button>
+              <button id="skip-fallback-btn" className="secondary" type="button" onClick={() => {
+                setFreeKeys({})
+                setStep('ready')
+              }}>{messages.setupSkipFallback}</button>
+              <button className="back" type="button" onClick={() => { setStep('primary') }}>Back</button>
+            </div>
+          </>
+        )}
+
+
+        {step === 'ready' && (
           <>
             <form className="key-form" onSubmit={(e) => { void handleSubmit(e) }}>
               <header className="key-heading">
-                <h1>Step 2 of 2: Distillation Models</h1>
-                <p>Configure Teacher (reasoning) & Student (fast executor) models</p>
+                <h1>{messages.welcomeReadyTitle}</h1>
+                <p>{messages.welcomeReadyDescription}</p>
               </header>
-
-              <div className="key-field">
-                <label htmlFor="teacher-model-select">Teacher Model (Reasoning)</label>
-                {availableModels.length > 0 && (
-                  <select
-                    id="teacher-model-select"
-                    value={availableModels.some(m => m.id === teacherModel) ? teacherModel : ''}
-                    disabled={busy}
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        setTeacherModel(e.target.value)
-                        setError('')
-                      }
-                    }}
-                  >
-                    <option value="">Choose a model or enter ID below…</option>
-                    {availableModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <input
-                  id="teacher-model-input"
-                  type="text"
-                  placeholder="Enter a model ID"
-                  value={teacherModel}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setTeacherModel(e.target.value)
-                    setError('')
-                  }}
-                  autoFocus
-                />
-              </div>
-
-              <div className="key-field">
-                <label htmlFor="student-model-select">Student Model (Fast Executor)</label>
-                {availableModels.length > 0 && (
-                  <select
-                    id="student-model-select"
-                    value={availableModels.some(m => m.id === studentModel) ? studentModel : ''}
-                    disabled={busy}
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        setStudentModel(e.target.value)
-                        setError('')
-                      }
-                    }}
-                  >
-                    <option value="">Choose a model or enter ID below…</option>
-                    {availableModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <input
-                  id="student-model-input"
-                  type="text"
-                  placeholder="Enter a model ID"
-                  value={studentModel}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setStudentModel(e.target.value)
-                    setError('')
-                  }}
-                />
-              </div>
 
               {error && (
                 <p className="key-error" role="alert">
@@ -792,7 +777,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
                 disabled={busy}
                 onClick={() => {
                   setError('')
-                  setStep(1)
+                  setStep('fallbackOffer')
                 }}
               >
                 Back

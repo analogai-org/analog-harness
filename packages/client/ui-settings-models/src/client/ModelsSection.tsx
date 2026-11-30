@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { en } from './locales.ts'
 import { ProviderModelPicker } from './ProviderModelPicker.tsx'
 import { TaskModelAllocation } from './TaskModelAllocation.tsx'
@@ -63,6 +63,7 @@ const DEFAULT_PRESETS: ProviderPreset[] = [
   { id: 'anthropic', name: 'Anthropic', nameKey: 'anthropicApi', baseUrl: 'https://api.anthropic.com/v1', keyHint: 'sk-ant-...' },
   { id: 'ollama', name: 'Ollama (Local)', baseUrl: 'http://localhost:11434/v1', keyHint: 'None or ollama' },
   { id: 'gemini', name: 'Google Gemini', baseUrl: '', keyHint: 'AIzaSy...' },
+  { id: 'nvidia', name: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', keyHint: 'nvapi-...' },
   { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', keyHint: 'sk-...' },
   { id: 'grok', name: 'Grok (xAI)', baseUrl: 'https://api.x.ai/v1', keyHint: 'xai-...' },
   { id: 'mistral', name: 'Mistral AI', baseUrl: '', keyHint: '...' },
@@ -115,6 +116,41 @@ interface ModelItem {
   provider_id: string
   max_tokens?: number | null
   max_output_tokens?: number | null
+  parameter_size_b?: number | null
+  parameter_size_source?: 'provider_reported' | 'catalog_verified' | 'comparative_estimate' | 'unknown' | string
+  access_tier?: 'free' | 'paid' | 'unknown' | string
+  routing_eligible?: boolean
+  model_kind?: string
+  classification_override?: boolean
+  roles?: Array<'operational' | 'fast' | 'reasoning' | string>
+}
+
+interface ModelRoutingPolicy {
+  minimum_operational_size_b: number
+  minimum_tactical_size_b: number
+  minimum_strategist_size_b: number
+  maximum_operational_size_b: number
+  maximum_tactical_size_b: number
+  maximum_strategist_size_b: number
+  intelligence_level: 'low' | 'medium' | 'high' | 'custom'
+  auto_intelligence: boolean
+  minimum_fast_size_b?: number
+  reasoning_boundary_size_b?: number
+  auto_cycle_models: boolean
+}
+
+interface CurrentModel {
+  id: string
+  name: string
+  provider_id: string
+  parameter_size_b?: number | null
+  type: 'fast' | 'reasoning'
+}
+
+interface RoutingStatus {
+  fast: CurrentModel | null
+  reasoning: CurrentModel | null
+  operational: CurrentModel | null
 }
 
 interface AgentItem {
@@ -193,6 +229,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   const [providerAuthStatuses, setProviderAuthStatuses] = useState<Record<string, OAuthStatus>>({})
   const [presets, setPresets] = useState<ProviderPreset[]>(DEFAULT_PRESETS)
   const [models, setModels] = useState<ModelItem[]>([])
+  const [routingStatus, setRoutingStatus] = useState<RoutingStatus>({ fast: null, reasoning: null, operational: null })
+  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 7, minimum_tactical_size_b: 40, minimum_strategist_size_b: 700, maximum_operational_size_b: 40, maximum_tactical_size_b: 700, maximum_strategist_size_b: 10000, intelligence_level: 'high', auto_intelligence: true, auto_cycle_models: true })
   const [loading, setLoading] = useState<boolean>(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -214,7 +252,6 @@ export function ModelsSection(_props?: ModelsSectionProps) {
 
   // Model Modal state
   const [modelModalOpen, setModelModalOpen] = useState<boolean>(false)
-  const [editingModelType, setEditingModelType] = useState<'reasoning' | 'fast'>('reasoning')
   const [selectedProviderId, setSelectedProviderId] = useState<string>('')
   const [selectedModelName, setSelectedModelName] = useState<string>('')
   const [selectedMaxTokens, setSelectedMaxTokens] = useState<string>('')
@@ -268,13 +305,49 @@ export function ModelsSection(_props?: ModelsSectionProps) {
         setProviderAuthStatuses(Object.fromEntries(statuses.filter((entry): entry is readonly [string, OAuthStatus] => entry !== undefined)))
       }
 
-      // 4. Fetch models for active agent
+      // 4. Fetch models and the user-scoped runtime classification policy.
       let loadedModels: ModelItem[] = []
+      await fetch(`${CHAT_BASE_URL}/v1/agents/${currentAgentId}/models/sync`, { method: 'POST' }).catch(() => undefined)
       const modRes = await fetch(`${CHAT_BASE_URL}/v1/agents/${currentAgentId}/models`)
       if (modRes.ok) {
         const modData = await modRes.json()
         loadedModels = Array.isArray(modData) ? modData : modData.models || []
         setModels(loadedModels)
+      }
+      const policyRes = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`)
+      if (policyRes.ok) {
+        const policy = await policyRes.json() as Partial<ModelRoutingPolicy>
+        const minimumOperational = typeof policy.minimum_operational_size_b === 'number' ? policy.minimum_operational_size_b : 0
+        const minimumTactical = typeof policy.minimum_tactical_size_b === 'number'
+          ? policy.minimum_tactical_size_b
+          : typeof policy.minimum_fast_size_b === 'number' ? policy.minimum_fast_size_b : 7
+        const minimumStrategist = typeof policy.minimum_strategist_size_b === 'number'
+          ? policy.minimum_strategist_size_b
+          : typeof policy.reasoning_boundary_size_b === 'number' ? policy.reasoning_boundary_size_b : 120
+        if (minimumOperational >= 0 && minimumTactical >= 0 && minimumStrategist >= 0) {
+          setRoutingPolicy({
+            minimum_operational_size_b: minimumOperational,
+            minimum_tactical_size_b: minimumTactical,
+            minimum_strategist_size_b: minimumStrategist,
+            maximum_operational_size_b: typeof policy.maximum_operational_size_b === 'number' ? policy.maximum_operational_size_b : 200,
+            maximum_tactical_size_b: typeof policy.maximum_tactical_size_b === 'number' ? policy.maximum_tactical_size_b : 550,
+            maximum_strategist_size_b: typeof policy.maximum_strategist_size_b === 'number' ? policy.maximum_strategist_size_b : 10000,
+            intelligence_level: policy.intelligence_level === 'low' || policy.intelligence_level === 'medium' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'high',
+            auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : true,
+            auto_cycle_models: typeof policy.auto_cycle_models === 'boolean' ? policy.auto_cycle_models : true,
+          })
+        }
+      }
+      const routingRes = await fetch(`${CHAT_BASE_URL}/v1/agents/${currentAgentId}/models/routing-status`).catch(() => null)
+      if (routingRes?.ok) {
+        const routing = await routingRes.json()
+        if (routing !== null && typeof routing === 'object') {
+          setRoutingStatus({
+            fast: routing.fast && typeof routing.fast.id === 'string' ? routing.fast : null,
+            reasoning: routing.reasoning && typeof routing.reasoning.id === 'string' ? routing.reasoning : null,
+            operational: routing.operational && typeof routing.operational.id === 'string' ? routing.operational : null,
+          })
+        }
       }
 
     } catch (_error: unknown) {
@@ -484,6 +557,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       else if (providerPreset.startsWith('openai')) providerType = 'openai'
       else if (providerPreset.startsWith('gemini')) providerType = 'gemini'
       else if (providerPreset.startsWith('ollama')) providerType = 'ollama'
+      else if (providerPreset.startsWith('nvidia')) providerType = 'nvidia'
       else if (providerPreset.startsWith('grok') || providerPreset.startsWith('xai')) providerType = 'xai'
       else if (providerPreset.startsWith('openrouter')) providerType = 'openrouter'
       else if (providerPreset.startsWith('mistral')) providerType = 'mistral'
@@ -553,23 +627,11 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   }
 
   // --- Model Modal Actions ---
-  const getModelType = (m: ModelItem) => m.type || m.model_type || ''
   const getModelName = (m?: ModelItem) => m?.name || m?.model_name || 'Not Configured'
-  const getModelMaxTokens = (m?: ModelItem) => m?.max_tokens ?? m?.max_output_tokens ?? null
-
-  const openEditModelModal = (modelType: 'reasoning' | 'fast') => {
-    setEditingModelType(modelType)
-    const existing = models.find(m => getModelType(m) === modelType)
-    if (existing) {
-      setSelectedProviderId(existing.provider_id || (providers[0]?.id || ''))
-      setSelectedModelName(existing.name || existing.model_name || '')
-      const maxTok = getModelMaxTokens(existing)
-      setSelectedMaxTokens(maxTok ? String(maxTok) : '')
-    } else {
-      setSelectedProviderId(providers[0]?.id || '')
-      setSelectedModelName('')
-      setSelectedMaxTokens('')
-    }
+  const openAddModelModal = () => {
+    setSelectedProviderId(providers[0]?.id || '')
+    setSelectedModelName('')
+    setSelectedMaxTokens('')
     setModelModalOpen(true)
   }
 
@@ -578,11 +640,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     try {
       setModelSaving(true)
       setErrorMsg(null)
-      const existing = models.find(m => getModelType(m) === editingModelType)
       const maxTokens = selectedMaxTokens.trim() ? parseInt(selectedMaxTokens.trim(), 10) : null
       const payload: Record<string, any> = {
-        type: editingModelType,
-        model_type: editingModelType,
         name: selectedModelName.trim(),
         model_name: selectedModelName.trim(),
         provider_id: selectedProviderId,
@@ -591,20 +650,9 @@ export function ModelsSection(_props?: ModelsSectionProps) {
         agent_id: activeAgentId,
       }
 
-      let res: Response
-      if (existing) {
-        res = await fetch(`${CHAT_BASE_URL}/v1/agents/${activeAgentId}/models/${existing.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        })
-      } else {
-        res = await fetch(`${CHAT_BASE_URL}/v1/agents/${activeAgentId}/models`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        })
-      }
+      const res = await fetch(`${CHAT_BASE_URL}/v1/agents/${activeAgentId}/models`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      })
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -622,8 +670,71 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     }
   }
 
-  const reasoningModel = models.find(m => getModelType(m) === 'reasoning')
-  const fastModel = models.find(m => getModelType(m) === 'fast')
+  const handleDeleteModel = async (modelId: string) => {
+    try {
+      const response = await fetch(`${CHAT_BASE_URL}/v1/agents/${activeAgentId}/models/${modelId}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error('Failed to delete model')
+      await loadData()
+      _props?.modelsChanged?.()
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Failed to delete model')
+    }
+  }
+
+  const updateRoutingPolicy = async (next: ModelRoutingPolicy) => {
+    if (Math.min(next.minimum_operational_size_b, next.minimum_tactical_size_b, next.minimum_strategist_size_b) < 0
+      || next.minimum_operational_size_b > next.maximum_operational_size_b
+      || next.minimum_tactical_size_b > next.maximum_tactical_size_b
+      || next.minimum_strategist_size_b > next.maximum_strategist_size_b) return
+    setRoutingPolicy(next)
+    const response = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
+    })
+    await loadData()
+    if (response.ok) {
+      _props?.modelsChanged?.()
+    } else {
+      setErrorMsg('Failed to save model size thresholds.')
+    }
+  }
+
+  const rangeHasModel = (minimum: number, maximum: number): boolean =>
+    models.some(model => model.routing_eligible !== false
+      && typeof model.parameter_size_b === 'number'
+      && model.parameter_size_b >= minimum
+      && model.parameter_size_b <= maximum)
+
+  const changeRange = (role: 'operational' | 'tactical' | 'strategist', bound: 'minimum' | 'maximum', value: number) => {
+    const minimumKey = `minimum_${role === 'tactical' ? 'tactical' : role}_size_b` as keyof ModelRoutingPolicy
+    const maximumKey = `maximum_${role === 'tactical' ? 'tactical' : role}_size_b` as keyof ModelRoutingPolicy
+    const next = { ...routingPolicy, intelligence_level: 'custom' as const, [bound === 'minimum' ? minimumKey : maximumKey]: value }
+    const minimum = Number(next[minimumKey])
+    const maximum = Number(next[maximumKey])
+    if (minimum > maximum || !rangeHasModel(minimum, maximum)) {
+      setErrorMsg(`The ${role} range must contain at least one cataloged chat model.`)
+      return
+    }
+    void updateRoutingPolicy(next)
+  }
+
+  const applyIntelligenceLevel = (level: ModelRoutingPolicy['intelligence_level']) => {
+    if (level === 'custom') {
+      void updateRoutingPolicy({ ...routingPolicy, intelligence_level: 'custom' })
+      return
+    }
+    const ranges = {
+      low: { minimum_operational_size_b: 0, maximum_operational_size_b: 30, minimum_tactical_size_b: 7, maximum_tactical_size_b: 70, minimum_strategist_size_b: 30, maximum_strategist_size_b: 100 },
+      medium: { minimum_operational_size_b: 0, maximum_operational_size_b: 70, minimum_tactical_size_b: 7, maximum_tactical_size_b: 200, minimum_strategist_size_b: 30, maximum_strategist_size_b: 500 },
+      high: { minimum_operational_size_b: 0, maximum_operational_size_b: 200, minimum_tactical_size_b: 7, maximum_tactical_size_b: 550, minimum_strategist_size_b: 70, maximum_strategist_size_b: 10000 },
+    }[level]
+    void updateRoutingPolicy({ ...routingPolicy, ...ranges, intelligence_level: level })
+  }
+
+  const getModelRoles = (model: ModelItem): readonly string[] => model.roles ?? []
+  const operationalModels = models.filter(m => getModelRoles(m).includes('operational'))
+  const reasoningModels = models.filter(m => getModelRoles(m).includes('reasoning'))
+  const fastModels = models.filter(m => getModelRoles(m).includes('fast'))
+  const excludedModels = models.filter(m => m.routing_eligible === false || getModelRoles(m).length === 0)
   const getProviderName = (provId?: string) => {
     if (!provId) return 'None'
     const found = providers.find(p => p.id === provId)
@@ -631,6 +742,33 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   }
 
   const isSelectedOAuth = providerPreset === 'openai_oauth' || providerPreset === 'anthropic_oauth'
+  const renderModelRows = (sectionModels: ModelItem[], emptyMessage: string) => (
+    <div className={styles.modelTableCard}>
+      {sectionModels.length === 0 ? (
+        <div className={styles.emptyState}>{emptyMessage}</div>
+      ) : sectionModels.map(model => {
+        const current = routingStatus.fast?.id === model.id || routingStatus.reasoning?.id === model.id
+        const estimated = model.parameter_size_source === 'comparative_estimate'
+        const count = model.parameter_size_b
+        const size = count == null ? t('modelsSizeUnknown')
+          : `${estimated ? '~' : ''}${count >= 1000 ? `${count / 1000}T` : `${count}B`}`
+        return (
+          <div className={`${styles.modelRow} ${current ? styles.currentModelRow : ''}`} key={model.id}>
+            <div className={styles.modelInfo}>
+              <div className={styles.modelNameRow}>
+                <strong>{getModelName(model)}</strong>
+                {current && <span className={styles.currentBadge}>{t('modelsCurrentBadge')}</span>}
+              </div>
+              <span className={styles.modelMeta}>{getProviderName(model.provider_id)} · {size}</span>
+            </div>
+            <div className={styles.modelRowActions}>
+              <Button variant="ghost" className={styles.deleteButton} onClick={() => { void handleDeleteModel(model.id) }}>Delete</Button>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
 
   return (
     <div className={styles.section}>
@@ -638,7 +776,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       <div className={styles.pageHeader}>
         <h2 className={styles.pageTitle}>Models & Providers</h2>
         <p className={styles.pageSubtitle}>
-          Configure AI providers, API keys, and assign reasoning and fast models.
+          {t('modelsPageSubtitle')}
         </p>
       </div>
 
@@ -687,7 +825,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
                       <td className={`${styles.td} ${styles.tdMonospace} ${styles.providerUrlCell}`}>{p.base_url || '-'}</td>
                       <td className={`${styles.td} ${styles.tdMonospace} ${styles.providerAuthCell}`}>
                         {isOAuthKey ? (
-                          <span style={{ color: p.name.toLowerCase() === 'openai' ? '#10a37f' : '#f59e0b', fontWeight: 500 }}>
+                          <span style={{ color: 'var(--dsw-alias-label-primary)', fontWeight: 500 }}>
                             OAuth Subscription
                           </span>
                         ) : p.api_key ? (
@@ -730,64 +868,118 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       <div className={styles.sectionBlock}>
         <div className={styles.sectionHeaderWithSubtitle}>
           <h3 className={styles.sectionTitle}>Models</h3>
-          <p className={styles.sectionSubtitle}>Assign models and tokens for deep reasoning and fast interactive replies.</p>
+          <p className={styles.sectionSubtitle}>{t('modelsRuntimeClassification')}</p>
+        </div>
+        <div className={styles.routingPolicyBox}>
+          <div className={styles.sectionHeaderWithSubtitle}>
+            <strong>{t('modelsThresholdTitle')}</strong>
+            <span className={styles.sectionSubtitle}>{t('modelsThresholdHint')}</span>
+          </div>
+          <div className={styles.routingToggleRow}>
+            <div>
+              <strong>{t('modelsIntelligence')}</strong>
+              <span className={styles.sectionSubtitle}>{t('modelsIntelligenceHint')}</span>
+            </div>
+            <select className={styles.intelligenceSelect} aria-label={t('modelsIntelligence')} value={routingPolicy.intelligence_level} onChange={event => applyIntelligenceLevel(event.target.value as ModelRoutingPolicy['intelligence_level'])}>
+              <option value="low">{t('modelsLow')}</option>
+              <option value="medium">{t('modelsMedium')}</option>
+              <option value="high">{t('modelsHigh')}</option>
+              <option value="custom">{t('modelsCustom')}</option>
+            </select>
+          </div>
+          <div className={styles.routingToggleRow}>
+            <div>
+              <strong>{t('modelsAutoIntelligence')}</strong>
+              <span className={styles.sectionSubtitle}>{t('modelsAutoIntelligenceHint')}</span>
+            </div>
+            <Switch checked={routingPolicy.auto_intelligence} label={t('modelsAutoIntelligence')} onChange={auto_intelligence => { void updateRoutingPolicy({ ...routingPolicy, auto_intelligence }) }} />
+          </div>
+          <div className={styles.thresholdRow}>
+            <span>{t('modelsOperationalMinimum')}: {routingPolicy.minimum_operational_size_b}–{routingPolicy.maximum_operational_size_b}B</span>
+            <span>{t('modelsTacticalMinimum')}: {routingPolicy.minimum_tactical_size_b}–{routingPolicy.maximum_tactical_size_b}B</span>
+            <span>{t('modelsStrategistMinimum')}: {routingPolicy.minimum_strategist_size_b}–{routingPolicy.maximum_strategist_size_b}B</span>
+          </div>
+          <div className={styles.routingToggleRow}>
+            <div>
+              <strong>{t('modelsAutoCycle')}</strong>
+              <span className={styles.sectionSubtitle}>{t('modelsAutoCycleHint')}</span>
+            </div>
+            <Switch
+              checked={routingPolicy.auto_cycle_models}
+              label={t('modelsAutoCycle')}
+              onChange={(auto_cycle_models) => { void updateRoutingPolicy({ ...routingPolicy, auto_cycle_models }) }}
+            />
+          </div>
+          <div className={styles.thresholdSliders}>
+            <label className={styles.thresholdControl}>
+              <span>{t('modelsOperationalMinimum')}</span>
+              <div className={styles.dualSlider}>
+                <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.minimum_operational_size_b} onChange={event => changeRange('operational', 'minimum', Number(event.target.value))} />
+                <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.maximum_operational_size_b} onChange={event => changeRange('operational', 'maximum', Number(event.target.value))} />
+              </div>
+            </label>
+            <label className={styles.thresholdControl}>
+              <span>{t('modelsTacticalMinimum')}</span>
+              <div className={styles.dualSlider}>
+                <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.minimum_tactical_size_b} onChange={event => changeRange('tactical', 'minimum', Number(event.target.value))} />
+                <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.maximum_tactical_size_b} onChange={event => changeRange('tactical', 'maximum', Number(event.target.value))} />
+              </div>
+            </label>
+            <label className={styles.thresholdControl}>
+              <span>{t('modelsStrategistMinimum')}</span>
+              <div className={styles.dualSlider}>
+                <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.minimum_strategist_size_b} onChange={event => changeRange('strategist', 'minimum', Number(event.target.value))} />
+                <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.maximum_strategist_size_b} onChange={event => changeRange('strategist', 'maximum', Number(event.target.value))} />
+              </div>
+            </label>
+          </div>
         </div>
 
-        <div className={styles.modelsGrid}>
-          {/* Reasoning Model Card */}
-          <div className={styles.modelCard}>
-            <div className={styles.cardHeader}>
-              <span className={styles.badge}>Reasoning Model</span>
-              <Button
-                variant="outline"
-                onClick={() => openEditModelModal('reasoning')}
-              >
-                Edit
-              </Button>
-            </div>
-            <div className={styles.modelVal}>
-              {getModelName(reasoningModel)}
-            </div>
-            <div className={styles.modelProv}>
-              Provider: <strong>{getProviderName(reasoningModel?.provider_id)}</strong>
-            </div>
-            {getModelMaxTokens(reasoningModel) && (
-              <div className={styles.modelMaxTokens}>
-                Max tokens: {getModelMaxTokens(reasoningModel)}
-              </div>
-            )}
-            <div className={styles.cardDesc}>
-              Used for complex tasks, architectural decisions, code planning, and multi-step tool reasoning.
-            </div>
-          </div>
-
-          {/* Fast Model Card */}
-          <div className={styles.modelCard}>
-            <div className={styles.cardHeader}>
-              <span className={styles.badge}>Fast Model</span>
-              <Button
-                variant="outline"
-                onClick={() => openEditModelModal('fast')}
-              >
-                Edit
-              </Button>
-            </div>
-            <div className={styles.modelVal}>
-              {getModelName(fastModel)}
-            </div>
-            <div className={styles.modelProv}>
-              Provider: <strong>{getProviderName(fastModel?.provider_id)}</strong>
-            </div>
-            {getModelMaxTokens(fastModel) && (
-              <div className={styles.modelMaxTokens}>
-                Max tokens: {getModelMaxTokens(fastModel)}
-              </div>
-            )}
-            <div className={styles.cardDesc}>
-              Used for quick responses, titles, summarization, and lightweight conversational turns.
-            </div>
-          </div>
+        <div className={styles.modelListHeader}>
+          <Button variant="primary" onClick={openAddModelModal}>{t('modelsAdd')}</Button>
         </div>
+        <div className={styles.currentModelBox}>
+          <span>
+            {t('modelsCurrentFast')}: <strong>{routingStatus.fast?.name ?? t('modelsCurrentNone')}</strong>
+          </span>
+          <span>
+            {t('modelsCurrentReasoning')}: <strong>{routingStatus.reasoning?.name ?? t('modelsCurrentNone')}</strong>
+          </span>
+          <span>
+            {t('modelsCurrentOperational')}: <strong>{routingStatus.operational?.name ?? t('modelsCurrentNone')}</strong>
+          </span>
+        </div>
+        <div className={styles.modelListSection}>
+          <div className={styles.modelSectionHeader}>
+            <h4 className={styles.modelSectionTitle}>{t('modelsOperationalSectionTitle')}</h4>
+            <span className={styles.sectionSubtitle}>{t('modelsOperationalSectionHint')}</span>
+          </div>
+          {renderModelRows(operationalModels, t('modelsNoOperationalModels'))}
+        </div>
+        <div className={styles.modelListSection}>
+          <div className={styles.modelSectionHeader}>
+            <h4 className={styles.modelSectionTitle}>{t('modelsFastSectionTitle')}</h4>
+            <span className={styles.sectionSubtitle}>{t('modelsFastSectionHint')}</span>
+          </div>
+          {renderModelRows(fastModels, t('modelsNoFastModels'))}
+        </div>
+        <div className={styles.modelListSection}>
+          <div className={styles.modelSectionHeader}>
+            <h4 className={styles.modelSectionTitle}>{t('modelsReasoningSectionTitle')}</h4>
+            <span className={styles.sectionSubtitle}>{t('modelsReasoningSectionHint')}</span>
+          </div>
+          {renderModelRows(reasoningModels, t('modelsNoReasoningModels'))}
+        </div>
+        {excludedModels.length > 0 && (
+          <div className={styles.modelListSection}>
+            <div className={styles.modelSectionHeader}>
+              <h4 className={styles.modelSectionTitle}>{t('modelsExcludedSectionTitle')}</h4>
+              <span className={styles.sectionSubtitle}>{t('modelsExcludedSectionHint')}</span>
+            </div>
+            {renderModelRows(excludedModels, t('modelsNoneDiscovered'))}
+          </div>
+        )}
+        {models.length === 0 && <div className={styles.emptyState}>{t('modelsNoneDiscovered')}</div>}
       </div>
 
       <TaskModelAllocation agentId={activeAgentId} t={t} onChanged={_props?.modelsChanged} />
@@ -802,8 +994,9 @@ export function ModelsSection(_props?: ModelsSectionProps) {
         >
           <div className={styles.modalBody}>
             <div className={styles.formGroup}>
-              <label className={styles.formLabel}>Provider Preset</label>
+              <label className={styles.formLabel} htmlFor="provider-preset">Provider Preset</label>
               <select
+                id="provider-preset"
                 className={styles.formSelect}
                 value={providerPreset}
                 onChange={e => handlePresetChange(e.target.value)}
@@ -928,18 +1121,19 @@ export function ModelsSection(_props?: ModelsSectionProps) {
         </Modal>
       )}
 
-      {/* Edit Model Modal */}
+      {/* Add Model Modal */}
       {modelModalOpen && (
         <Modal
           open={modelModalOpen}
           closeLabel="Close"
-          title={`Edit ${editingModelType === 'reasoning' ? 'Reasoning' : 'Fast'} Model`}
+          title={t('modelsAddTitle')}
           onClose={() => setModelModalOpen(false)}
         >
           <div className={styles.modalBody}>
             <div className={styles.formGroup}>
-              <label className={styles.formLabel}>Provider</label>
+              <label className={styles.formLabel} htmlFor="model-provider-select">Provider</label>
               <select
+                id="model-provider-select"
                 className={styles.formSelect}
                 value={selectedProviderId}
                 onChange={e => setSelectedProviderId(e.target.value)}

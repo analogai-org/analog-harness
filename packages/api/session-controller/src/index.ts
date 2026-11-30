@@ -56,6 +56,8 @@ import type {
   SessionSearchValue,
   SessionSelectModelRequest,
   SessionSelectModelValue,
+  SessionSelectChatModelsRequest,
+  SessionSelectChatModelsValue,
   SessionProjectionsRequest,
   SessionProjectionsValue,
   SessionProjectionValues,
@@ -289,6 +291,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('selectModel')
   selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
     return this.commands.selectModel(request)
+  }
+
+  /**
+   * Save Chat's tactical and strategist routes together.
+   * @param request - Session identity and both concrete Chat route selections.
+   * @returns Chat's accepted route selections.
+   */
+  @Remote('selectChatModels')
+  selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue> {
+    return this.commands.selectChatModels(request)
   }
 
   /**

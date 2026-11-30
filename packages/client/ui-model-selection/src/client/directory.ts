@@ -6,7 +6,7 @@
  */
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
 import type {
-  ModelCatalogFailure, ModelProviderGroup, ModelSelection, ModelSelectionProjection,
+  ChatModelRouteSelection, ModelCatalogFailure, ModelProviderGroup, ModelSelection, ModelSelectionProjection,
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
@@ -24,6 +24,10 @@ export interface ModelDirectoryState {
   routable: boolean | null
   /** Successfully loaded provider groups (last good load). */
   groups: readonly ModelProviderGroup[]
+  /** Chat's two independently selected runtime routes, when this is a Chat catalog. */
+  chatRoutes?: NonNullable<import('@deepseek-ai/dsh-api-session-controller/types').ModelCatalog['chatRoutes']>
+  /** Whether the current catalog belongs to Chat and must not use the provider menu. */
+  chatMode: boolean
   /** Provider-local failures from the last load; usable groups stay usable. */
   failures: readonly ModelCatalogFailure[]
   /** Lifecycle of the in-flight operation. */
@@ -38,7 +42,7 @@ export interface ModelDirectoryState {
 export class ModelDirectory {
   /** The shared snapshot both entries render from (uSES-safe store). */
   readonly store: SnapshotStore<ModelDirectoryState> = createSnapshotStore<ModelDirectoryState>({
-    current: null, routable: null, groups: [], failures: [], status: 'idle', pending: null, error: null,
+    current: null, chatMode: false, routable: null, groups: [], failures: [], status: 'idle', pending: null, error: null,
   })
 
   /** Latest selection operation wins; an older response never overwrites a newer one. */
@@ -57,7 +61,7 @@ export class ModelDirectory {
    * @param track - desktop-only callback after a successful user selection.
    */
   constructor(
-    private readonly sessions: Pick<TypertClientRemote['session'], 'selectModel'>,
+    private readonly sessions: Pick<TypertClientRemote['session'], 'selectModel' | 'selectChatModels'>,
     private readonly sessionId: SessionId,
     private readonly available: () => boolean,
     private readonly catalog: ModelCatalogDirectory,
@@ -129,6 +133,20 @@ export class ModelDirectory {
   }
 
   /**
+   * Save both Chat route selections through one Host request.
+   * @param routes - concrete tactical and strategist selections.
+   * @returns the Host result.
+   */
+  async selectChatRoutes(routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean): Promise<RemoteResult<void>> {
+    this.assertAvailable()
+    const result = await this.sessions.selectChatModels({ sessionId: this.sessionId, ...routes, autoCycleModels, intelligenceLevel, autoIntelligence })
+    if (!result.ok) return result
+    await this.catalog.load(true).catch((_catalogRefreshFailed: unknown) => { /* The catalog store exposes the failed refresh. */ })
+    this.syncInputs()
+    return { ok: true, value: undefined }
+  }
+
+  /**
    * Invalidate an in-flight selection response from the previous Host generation.
    */
   resetConnected(): void {
@@ -170,7 +188,9 @@ export class ModelDirectory {
         current: catalog.value === null ? null : this.store.getSnapshot().current,
         ...retainedEffort === undefined ? {} : { retainedEffort },
         routable: null,
+        chatMode: catalog.value?.chatMode ?? this.store.getSnapshot().chatMode,
         groups: catalog.value?.groups ?? [],
+        ...(catalog.value?.chatRoutes === undefined ? {} : { chatRoutes: catalog.value.chatRoutes }),
         failures: catalog.value?.failures ?? [],
         status: catalog.status === 'error' ? 'error' : 'loading',
         pending: this.store.getSnapshot().pending,
@@ -183,9 +203,11 @@ export class ModelDirectory {
       && group.models.some(model => model.id === selection.model))
     this.store.set({
       current: selection,
+      chatMode: catalog.value.chatMode === true,
       ...retainedEffort === undefined ? {} : { retainedEffort },
       routable,
       groups: catalog.value.groups,
+      ...(catalog.value.chatRoutes === undefined ? {} : { chatRoutes: catalog.value.chatRoutes }),
       failures: catalog.value.failures,
       status: this.store.getSnapshot().status === 'selecting'
         ? 'selecting'

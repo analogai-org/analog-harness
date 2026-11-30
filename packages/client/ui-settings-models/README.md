@@ -11,7 +11,7 @@ Desktop product events use the optional [product analytics service](../product-a
 
 ## Summary
 
-`dsh-client-ui-settings-models` is the Models settings page of the dsh web client: users configure API keys (stored write-only under the profile's credential reference), edit each provider's model list, and hand-declare custom pi-ai routes, with provider rows and one editor card at a time. The page joins the provider directory, the settings document, and the credential descriptions into one shared snapshot, so a row's state stays consistent across all three. It also walks first-run users through two ordered dialogs — a versioned preview notice and the conditional official-DeepSeek credential step.
+`dsh-client-ui-settings-models` is the Models settings page of the dsh web client: users configure providers, review discovered models, permanently remove or add model rows, and control three user-scoped parameter-size minimums that classify models at runtime. A model belongs to every role whose minimum it meets, so Operational, Tactical, and Strategist lists may overlap. The page also controls whether Chat advances its circular route on retryable provider errors. The page shows provider, size, active state, and rate-limit state; it does not ask users to assign Tactical or Strategist roles to individual models.
 
 ## Table of Contents
 
@@ -29,7 +29,9 @@ Desktop product events use the optional [product analytics service](../product-a
 
 Saving credentials or a custom provider preserves the selected model. The user can select an available model from the composer.
 
-**Task Model Allocation** exposes the same eight task stages as the Chat dashboard. Each dropdown selects the configured Reasoning or Fast model and saves immediately to the active Chat agent. **Agent Execution** determines the main model shown in the chat composer. Failed saves retain the previously saved value and allow retry; reopening Settings reads the allocations from Chat again.
+**Task Model Allocation** exposes the same eight task stages as the Chat dashboard. Each dropdown selects the runtime Operational, Strategist, or Tactical class and saves immediately to the active Chat agent. **Agent Execution** determines the main class shown in the chat composer. Failed saves retain the previously saved value and allow retry; reopening Settings reads the allocations from Chat again.
+
+Models shows comparative parameter counts with an approximation mark. Chat derives each category from its parameter-size range and leaves models without size data unclassified. The model section has three user-scoped minimums: Operational, Tactical, and Strategist. A model can appear in multiple role sections when its parameter size meets multiple minimums. Each role can contain multiple provider models. Chat orders candidates by parameter size and can advance to the next candidate after a provider error when automatic cycling is enabled.
 
 The model editor shows the selected provider's model list beside an editable **Model ID** field. Choosing a model copies its ID into the field; users can also type a custom ID. Loading, empty, or failed model listings keep the field editable. API-key connections use the labels **OpenAI API** and **Anthropic API**; subscription connections retain their existing names and sign-in flows.
 

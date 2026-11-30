@@ -26,7 +26,9 @@ export interface DesktopWelcomeBackend {
   /** @returns The saved UI language without account or provider requests. */
   readLocalePreference(): Promise<string | null>
   /**
-   * Complete Analog AI onboarding: configure upstream provider, models, and local backend agent.
+   * Configure the local agent after Chat validates the selected provider catalogs.
+   * @param params - The current setup draft.
+   * @returns Setup completion or the provider validation failure.
    */
   saveSetup?(params: AnalogSetupParams): Promise<AnalogSetupResult>
   /**
@@ -204,75 +206,35 @@ export async function connectDesktopWelcome(
           }
         }
 
-        // 3. Attach or reuse existing upstream provider
-        let providerId = ''
-        const existingProvidersRes = await fetch(`${localChatUrl}/v1/providers`).catch(() => null)
-        if (existingProvidersRes && existingProvidersRes.ok) {
-          const existingProviders = (await existingProvidersRes.json()) as Array<{ id: string; name: string; provider_type?: string; auth_type?: string }>
-          const targetType = params.providerType?.toLowerCase() || ''
-          const isSubscription = params.providerApiKey?.startsWith('oauth:')
-          const targetAuth = isSubscription ? 'subscription' : 'api_key'
-
-          const found = existingProviders.find(
-            p => (p.provider_type === targetType && (p.auth_type === targetAuth || !p.auth_type)) ||
-                 (p.name?.toLowerCase() === targetType) ||
-                 (targetType === 'openai' && p.name?.toLowerCase().includes('openai')) ||
-                 (targetType === 'anthropic' && p.name?.toLowerCase().includes('anthropic'))
-          )
-          if (found) {
-            providerId = found.id
+        const providerInputs = [{
+          providerType: params.providerType ?? '',
+          apiKey: params.providerApiKey ?? '',
+          baseUrl: params.providerBaseUrl,
+          freeOnly: false,
+        }, ...(params.freeProviders ?? [])]
+        const providers = providerInputs.filter(input => input.providerType && (input.apiKey || input.baseUrl)).map(input => ({
+          name: input.providerType,
+          display_name: input.providerType,
+          provider_type: input.providerType,
+          auth_type: input.apiKey.startsWith('oauth:') ? 'subscription' : 'api_key',
+          api_key: input.apiKey,
+          base_url: input.baseUrl || undefined,
+          free_only: input.freeOnly === true,
+        }))
+        if (providers.length > 0) {
+          const response = await fetch(`${localChatUrl}/v1/providers/setup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(providers),
+          })
+          if (!response.ok) {
+            const body: unknown = await response.json().catch(() => undefined)
+            const detail = record(body) ? body.detail : undefined
+            if (record(detail) && typeof detail.message === 'string' && typeof detail.provider_type === 'string') {
+              return { ok: false, error: detail.message, providerType: detail.provider_type }
+            }
+            return { ok: false, error: 'Provider setup failed. Check that the local Chat service supports provider validation.' }
           }
-        }
-
-        if (!providerId) {
-          const providerRes = await fetch(`${localChatUrl}/v1/providers`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name: params.providerType,
-              display_name: params.providerType,
-              provider_type: params.providerType,
-              auth_type: params.providerApiKey?.startsWith('oauth:') ? 'subscription' : 'api_key',
-              api_key: params.providerApiKey,
-              base_url: params.providerBaseUrl || undefined,
-            }),
-          })
-
-          if (!providerRes.ok) {
-            const errData = await providerRes.json().catch(() => ({}))
-            return { ok: false, error: (errData as { detail?: string }).detail || 'Failed to configure provider' }
-          }
-
-          const providerData = (await providerRes.json()) as { id: string }
-          providerId = providerData.id
-        }
-
-        // 4. Attach Reasoning (Teacher) model
-        if (params.reasoningModel) {
-          await fetch(`${localChatUrl}/v1/agents/${agentId}/models`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              agent_id: agentId,
-              provider_id: providerId,
-              name: params.reasoningModel,
-              type: 'reasoning',
-            }),
-          })
-        }
-
-        // 5. Attach Fast (Student) model
-        if (params.fastModel) {
-          await fetch(`${localChatUrl}/v1/agents/${agentId}/models`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              agent_id: agentId,
-              provider_id: providerId,
-              name: params.fastModel,
-              type: 'fast',
-            }),
-          })
         }
 
         // 6. Update Harness LLM Settings & credentials

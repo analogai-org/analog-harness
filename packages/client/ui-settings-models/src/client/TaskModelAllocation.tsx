@@ -1,4 +1,4 @@
-/** Task allocations share Chat's reasoning and fast configurations. */
+/** Task allocations share Chat's operational, tactical, and strategist routes. */
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
@@ -10,7 +10,7 @@ const TASKS = [
 ] as const
 
 type Task = typeof TASKS[number]
-type ModelType = 'reasoning' | 'fast'
+type ModelType = 'operational' | 'reasoning' | 'fast'
 type Allocations = Record<Task, ModelType>
 type State =
   | { kind: 'loading' }
@@ -23,7 +23,7 @@ function allocations(body: unknown): Allocations {
   return Object.fromEntries(TASKS.map((task) => {
     const assignment: unknown = Reflect.get(body, task)
     if (assignment === null || typeof assignment !== 'object' || !('model_type' in assignment)
-      || (assignment.model_type !== 'fast' && assignment.model_type !== 'reasoning')) {
+      || (assignment.model_type !== 'operational' && assignment.model_type !== 'fast' && assignment.model_type !== 'reasoning')) {
       throw new Error(`Invalid task allocation: ${task}`)
     }
     return [task, assignment.model_type]
@@ -104,8 +104,14 @@ export function TaskModelAllocation({ agentId, t, onChanged }: {
           value={state.kind === 'ready' ? state.value[task] : ''}
           disabled={state.kind !== 'ready' || state.pending !== null}
           aria-label={t(`task.${task}.label`)}
-          onChange={(event) => { void save(task, event.target.value === 'reasoning' ? 'reasoning' : 'fast') }}>
+          onChange={(event) => {
+            const modelType = event.target.value === 'reasoning'
+              ? 'reasoning'
+              : event.target.value === 'operational' ? 'operational' : 'fast'
+            void save(task, modelType)
+          }}>
           {state.kind === 'loading' && <option value="">{t('providerModelCatalogLoading')}</option>}
+          <option value="operational">{t('taskOperationalModel')}</option>
           <option value="reasoning">{t('taskReasoningModel')}</option>
           <option value="fast">{t('taskFastModel')}</option>
         </select>

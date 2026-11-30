@@ -14,7 +14,7 @@ const tasks = [
 
 function backend() {
   const values = Object.fromEntries(tasks.map(task => [task, {
-    model_type: task === 'agent_execution' || task === 'procedural_memory_consolidation' ? 'reasoning' : 'fast',
+    model_type: task === 'agent_execution' || task === 'procedural_memory_consolidation' ? 'reasoning' : 'operational',
   }]))
   let fail = false
   const send = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -37,9 +37,9 @@ it.each([en, zh])('offers all eight tasks with localized labels and backend valu
   await waitFor(() => { expect(main.disabled).toBe(false) })
   expect(screen.getAllByRole('combobox')).toHaveLength(8)
   expect(main.value).toBe('reasoning')
-  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: copy['task.preprocessing.label'] }).value).toBe('fast')
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: copy['task.preprocessing.label'] }).value).toBe('operational')
   for (const select of screen.getAllByRole('combobox')) {
-    expect(Array.from((select as HTMLSelectElement).options, option => option.value)).toEqual(['reasoning', 'fast'])
+    expect(Array.from((select as HTMLSelectElement).options, option => option.value)).toEqual(['operational', 'reasoning', 'fast'])
   }
 })
 

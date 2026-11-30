@@ -67,7 +67,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     for (const channel of [
       WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
       WELCOME_IPC.saveSetup, WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
-      WELCOME_IPC.openExternal,
+      WELCOME_IPC.focusWelcome, WELCOME_IPC.openExternal,
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -79,6 +79,13 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       throw new Error('desktop welcome: rejected action from an unowned frame')
     }
   }
+  ipcMain.handle(WELCOME_IPC.focusWelcome, (event) => {
+    assertSender(event)
+    if (process.platform === 'darwin') app.focus({ steal: true })
+    if (window.isMinimized()) window.restore()
+    window.show()
+    window.focus()
+  })
   ipcMain.handle(WELCOME_IPC.openExternal, async (event, url: unknown) => {
     assertSender(event)
     if (typeof url !== 'string') return

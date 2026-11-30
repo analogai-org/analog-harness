@@ -1,42 +1,69 @@
-/** Onboarding saves models only in Chat; Harness stores the connection settings. */
+/** Desktop passes only current setup drafts to Chat's validated provider save. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { connectDesktopWelcome } from '../src/welcome-backend.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
-it('configures both Chat models without copying a model into Harness settings', async () => {
-  const modelWrites: unknown[] = []
+async function connect(providerResponse: () => Response) {
+  const providerWrites: unknown[] = []
+  const settingsWrites: unknown[] = []
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const path = new URL(input).pathname
     if (path === '/v1/users/init') return Response.json({ ok: true })
     if (path === '/v1/agents/default') return Response.json({ id: 'default', api_key: 'chat-agent-key' })
-    if (path === '/v1/providers') return Response.json([{ id: 'chat-provider', name: 'openai', provider_type: 'openai' }])
-    if (path === '/v1/agents/default/models' && init?.method === 'POST') {
-      modelWrites.push(JSON.parse(String(init.body)))
-      return Response.json({ id: `chat-model-${modelWrites.length}` })
+    if (path === '/v1/providers/setup' && init?.method === 'POST') {
+      providerWrites.push(JSON.parse(String(init.body)))
+      return providerResponse()
     }
     throw new Error(`Unexpected Chat request: ${path}`)
   }))
-  const settingsWrites: unknown[] = []
-  const send: Parameters<typeof connectDesktopWelcome>[1] = async (_input, init) => {
+  const backend = await connectDesktopWelcome('http://127.0.0.1:19387/?token=fixture', async (_input, init) => {
     if (init?.method !== 'POST') return new Response('index')
     const request = JSON.parse(String(init.body)) as {
       rpcId: string; method: string; payload: { args: unknown }
     }
-    const value = request.method === 'settings/describe' ? { namespaces: [
-      { ns: 'llm-deepseek', value: { apiKeyEnv: 'CHAT_KEY' } },
-      { ns: 'agent-default-model', value: { provider: 'deepseek-official', model: 'stale-model' } },
-    ] } : undefined
+    const value = request.method === 'settings/describe'
+      ? { namespaces: [{ ns: 'llm-deepseek', value: { apiKeyEnv: 'CHAT_KEY' } }] }
+      : undefined
     if (request.method === 'settings/update') settingsWrites.push(request.payload.args)
     return Response.json({ type: 'server-response', rpcId: request.rpcId, result: { ok: true, value } })
-  }
-  const backend = await connectDesktopWelcome('http://127.0.0.1:19387/?token=fixture', send)
+  })
+  return { backend, providerWrites, settingsWrites }
+}
+
+it('sends primary and free provider drafts together before configuring Harness', async () => {
+  const { backend, providerWrites, settingsWrites } = await connect(() => Response.json({ ok: true }))
   expect(await backend.saveSetup?.({
-    providerType: 'openai', providerApiKey: 'upstream-key', reasoningModel: 'chat-reasoning', fastModel: 'chat-fast',
+    providerType: 'openai', providerApiKey: 'oauth:openai:default',
+    freeProviders: [{ providerType: 'gemini', apiKey: 'google-key', freeOnly: true }],
   })).toEqual({ ok: true })
-  expect(modelWrites).toEqual([
-    { agent_id: 'default', provider_id: 'chat-provider', name: 'chat-reasoning', type: 'reasoning' },
-    { agent_id: 'default', provider_id: 'chat-provider', name: 'chat-fast', type: 'fast' },
-  ])
+  expect(providerWrites).toEqual([[{
+    name: 'openai',
+    display_name: 'openai',
+    provider_type: 'openai',
+    auth_type: 'subscription',
+    api_key: 'oauth:openai:default',
+    free_only: false,
+  }, {
+    name: 'gemini',
+    display_name: 'gemini',
+    provider_type: 'gemini',
+    auth_type: 'api_key',
+    api_key: 'google-key',
+    free_only: true,
+  }]])
   expect(settingsWrites).toEqual([{ ns: 'llm-deepseek', patch: { baseURL: 'http://localhost:8071/v1' } }])
+})
+
+it('returns the failed provider and allows setup after skipping it', async () => {
+  const message = 'gemini returned no models. Check the API key and provider settings.'
+  const { backend, providerWrites, settingsWrites } = await connect(() =>
+    Response.json({ detail: { provider_type: 'gemini', message } }, { status: 422 }))
+  await expect(backend.saveSetup?.({
+    freeProviders: [{ providerType: 'gemini', apiKey: 'upstream-key', freeOnly: true }],
+  })).resolves.toEqual({ ok: false, error: message, providerType: 'gemini' })
+  expect(settingsWrites).toEqual([])
+  await expect(backend.saveSetup?.({ freeProviders: [] })).resolves.toEqual({ ok: true })
+  expect(providerWrites).toHaveLength(1)
+  expect(settingsWrites).toHaveLength(1)
 })

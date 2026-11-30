@@ -8,6 +8,7 @@ import type { DesktopLocale } from './locale.ts'
 export const WELCOME_IPC = {
   saveSetup: 'dsh-welcome:save-setup',
   saveApiKey: 'dsh-welcome:save-api-key',
+  focusWelcome: 'dsh-welcome:focus',
   openExternal: 'dsh-welcome:open-external',
   analytics: 'dsh-welcome:analytics',
   analyticsEnabled: 'dsh-welcome:analytics-enabled',
@@ -20,15 +21,22 @@ export const WELCOME_IPC = {
 } as const
 
 export interface AnalogSetupParams {
-  readonly providerType: string
-  readonly providerApiKey: string
+  readonly providerType?: string
+  readonly providerApiKey?: string
   readonly providerBaseUrl?: string | undefined
-  readonly reasoningModel: string
-  readonly fastModel: string
+  /** Legacy fields are accepted by the host bridge but ignored by discovery. */
+  readonly reasoningModel?: string
+  readonly fastModel?: string
+  readonly freeProviders?: ReadonlyArray<{
+    readonly providerType: string
+    readonly apiKey: string
+    readonly baseUrl?: string | undefined
+    readonly freeOnly?: boolean
+  }>
   readonly agentName?: string | undefined
 }
 
-export type AnalogSetupResult = { readonly ok: true } | { readonly ok: false; readonly error?: string }
+export type AnalogSetupResult = { readonly ok: true } | { readonly ok: false; readonly error?: string; readonly providerType?: string }
 
 /** Credential writes return a safe outcome without exposing Host diagnostics. */
 export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
@@ -62,6 +70,8 @@ export interface WelcomeOperations {
    * Open an external URL in the system's default browser (e.g. for OAuth logins).
    */
   openExternal?(url: string): Promise<void>
+  /** @returns After requesting foreground focus for the current setup window. */
+  focusWelcome?(): Promise<void>
 
   /**
    * Store the official provider's key before entering the workspace.

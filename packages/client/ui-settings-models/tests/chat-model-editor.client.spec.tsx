@@ -32,7 +32,10 @@ function installBackend(openAIConnected = false) {
         writes.push(payload)
         return Response.json({ id: 'saved', ...payload })
       }
-      return Response.json([])
+      return Response.json([
+        { id: 'strategist-model', provider_id: 'openai-api', name: 'Strategist Model', parameter_size_b: 100, routing_eligible: true, roles: ['reasoning'] },
+        { id: 'tactical-model', provider_id: 'openai-api', name: 'Tactical Model', parameter_size_b: 10, routing_eligible: true, roles: ['fast'] },
+      ])
     }
     if (path === '/v1/providers/openai-api/models') return Response.json({ data: [{ id: 'openai-example' }] })
     if (path === '/v1/providers/anthropic-subscription/models') return Response.json({ data: [{ id: 'anthropic-example' }] })
@@ -107,14 +110,16 @@ function installSubscriptionBackend() {
 }
 
 describe('Chat model editor', () => {
-  it('saves the ID selected from the provider catalog', async () => {
+  it('saves the ID selected from the provider catalog when adding a model', async () => {
     const writes = installBackend()
     render(<ModelsSection t={key => en[key]} />)
     await screen.findByText('OpenAI API')
-    const card = screen.getByText('Reasoning Model').closest('div')
-    if (card === null) throw new Error('Reasoning model card is missing')
-    fireEvent.click(within(card).getByRole('button', { name: 'Edit' }))
-    const catalog = await screen.findByRole<HTMLSelectElement>('combobox', { name: en.providerModelCatalog })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Model' }))
+    const dialog = screen.getByRole('dialog')
+    const providerSelect = within(dialog).getByRole('combobox', { name: 'Provider' })
+    fireEvent.change(providerSelect, { target: { value: 'openai-api' } })
+    const catalog = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Available models' })
+    await waitFor(() => { expect(catalog.disabled).toBe(false) })
     await screen.findByRole('option', { name: 'openai-example' })
     fireEvent.change(catalog, { target: { value: 'openai-example' } })
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: en.modelId }).value).toBe('openai-example')
@@ -126,15 +131,14 @@ describe('Chat model editor', () => {
     const writes = installBackend()
     render(<ModelsSection t={key => en[key]} />)
     await screen.findByText('OpenAI API')
-    const card = screen.getByText('Reasoning Model').closest('div')
-    if (card === null) throw new Error('Reasoning model card is missing')
-    fireEvent.click(within(card).getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Model' }))
     const dialog = screen.getByRole('dialog')
-    const providerSelect = within(dialog).getAllByRole('combobox')[0]
-    if (providerSelect === undefined) throw new Error('Provider selection is missing')
+    const providerSelect = within(dialog).getByRole('combobox', { name: 'Provider' })
     fireEvent.change(providerSelect, { target: { value: 'anthropic-subscription' } })
+    const catalog = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Available models' })
+    await waitFor(() => { expect(catalog.disabled).toBe(false) })
     await screen.findByRole('option', { name: 'anthropic-example' })
-    fireEvent.change(screen.getByRole('combobox', { name: en.providerModelCatalog }), { target: { value: 'anthropic-example' } })
+    fireEvent.change(catalog, { target: { value: 'anthropic-example' } })
     fireEvent.change(screen.getByRole('textbox', { name: en.modelId }), { target: { value: 'my-custom-model' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save Model' }))
     await waitFor(() => { expect(writes[0]).toMatchObject({ name: 'my-custom-model', provider_id: 'anthropic-subscription' }) })
@@ -153,6 +157,7 @@ describe('Chat model editor', () => {
     expect(options).toContain('Anthropic API')
     expect(options).toContain('OpenAI Subscription (Codex)')
     expect(options).toContain('Anthropic Subscription (Claude Code)')
+    expect(options).toContain('NVIDIA NIM')
   })
 
   it('shows Connect while adding an OpenAI subscription and no connection action when editing one', async () => {
