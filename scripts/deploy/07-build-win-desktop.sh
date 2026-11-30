@@ -3,8 +3,7 @@
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 
 tag="${1:-$(get_current_tag)}"
-version="${tag#local-v}"
-version="${version#v}"
+version="${tag#v}"
 exe_name="Analog-$version-win-x64.exe"
 zip_name="Analog-$version-win-x64.zip"
 

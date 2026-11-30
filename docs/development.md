@@ -167,6 +167,7 @@ Web and Desktop share one command pair. `start:*` launches the artifacts of a pr
 ```sh
 pnpm run start:web       # serve built Web artifacts through the source launcher (the same launch as pnpm dsh web)
 pnpm run dev:web         # build, serve, and rebuild Web client bundles on source edits
+pnpm run desktop         # launch built Desktop artifacts
 pnpm run start:desktop   # launch built Desktop artifacts
 pnpm run dev:desktop     # build, then launch Desktop
 ```

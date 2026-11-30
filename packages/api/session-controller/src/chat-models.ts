@@ -141,9 +141,9 @@ export async function readChatModels(): Promise<ChatModels | null> {
         ? routingBody.auto_cycle_models
         : true
       const intelligenceLevel = 'intelligence_level' in routingBody && (routingBody.intelligence_level === 'low' || routingBody.intelligence_level === 'medium' || routingBody.intelligence_level === 'high' || routingBody.intelligence_level === 'custom')
-        ? routingBody.intelligence_level : 'high'
+        ? routingBody.intelligence_level : 'low'
       const autoIntelligence = 'auto_intelligence' in routingBody && typeof routingBody.auto_intelligence === 'boolean'
-        ? routingBody.auto_intelligence : true
+        ? routingBody.auto_intelligence : false
       const currentTactical = selectedRoute(models, 'fast', 'fast' in routingBody ? routingBody.fast : null)
       const currentStrategist = selectedRoute(models, 'reasoning', 'reasoning' in routingBody ? routingBody.reasoning : null)
       const lastServedTactical = selectedRoute(
@@ -194,7 +194,14 @@ export async function readChatModels(): Promise<ChatModels | null> {
   return null
 }
 
-/** Persist both concrete Chat routes without changing the active task role. */
+/**
+ * Persist both concrete Chat routes without changing the active task role.
+ * @param routes - selected tactical and strategist models.
+ * @param autoCycleModels - whether routes cycle after retryable provider errors.
+ * @param intelligenceLevel - model-size profile used when automatic adjustment is off.
+ * @param autoIntelligence - whether requests try the profiles from Smartest to Fastest.
+ * @returns A promise that resolves after the selections are saved.
+ */
 export async function selectChatRoutes(routes: ChatModelRouteSelection, autoCycleModels?: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean): Promise<void> {
   const chat = await readChatModels()
   if (chat === null) throw new Error('The selected Chat models are unavailable')

@@ -230,7 +230,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   const [presets, setPresets] = useState<ProviderPreset[]>(DEFAULT_PRESETS)
   const [models, setModels] = useState<ModelItem[]>([])
   const [routingStatus, setRoutingStatus] = useState<RoutingStatus>({ fast: null, reasoning: null, operational: null })
-  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 7, minimum_tactical_size_b: 40, minimum_strategist_size_b: 700, maximum_operational_size_b: 40, maximum_tactical_size_b: 700, maximum_strategist_size_b: 10000, intelligence_level: 'high', auto_intelligence: true, auto_cycle_models: true })
+  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 0, minimum_tactical_size_b: 7, minimum_strategist_size_b: 30, maximum_operational_size_b: 30, maximum_tactical_size_b: 70, maximum_strategist_size_b: 100, intelligence_level: 'low', auto_intelligence: false, auto_cycle_models: true })
   const [loading, setLoading] = useState<boolean>(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -332,8 +332,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
             maximum_operational_size_b: typeof policy.maximum_operational_size_b === 'number' ? policy.maximum_operational_size_b : 200,
             maximum_tactical_size_b: typeof policy.maximum_tactical_size_b === 'number' ? policy.maximum_tactical_size_b : 550,
             maximum_strategist_size_b: typeof policy.maximum_strategist_size_b === 'number' ? policy.maximum_strategist_size_b : 10000,
-            intelligence_level: policy.intelligence_level === 'low' || policy.intelligence_level === 'medium' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'high',
-            auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : true,
+            intelligence_level: policy.intelligence_level === 'low' || policy.intelligence_level === 'medium' || policy.intelligence_level === 'high' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'low',
+            auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : false,
             auto_cycle_models: typeof policy.auto_cycle_models === 'boolean' ? policy.auto_cycle_models : true,
           })
         }
@@ -698,11 +698,18 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     }
   }
 
-  const rangeHasModel = (minimum: number, maximum: number): boolean =>
-    models.some(model => model.routing_eligible !== false
-      && typeof model.parameter_size_b === 'number'
-      && model.parameter_size_b >= minimum
-      && model.parameter_size_b <= maximum)
+  const rangeHasModel = (role: 'operational' | 'tactical' | 'strategist', policy: ModelRoutingPolicy): boolean =>
+    models.some(model => {
+      const size = model.parameter_size_b
+      if (model.routing_eligible === false || typeof size !== 'number') return false
+      const roleRanges = [
+        ['strategist', policy.minimum_strategist_size_b, policy.maximum_strategist_size_b],
+        ['tactical', policy.minimum_tactical_size_b, policy.maximum_tactical_size_b],
+        ['operational', policy.minimum_operational_size_b, policy.maximum_operational_size_b],
+      ] as const
+      const assignedRole = roleRanges.find(([, minimum, maximum]) => minimum <= size && size <= maximum)?.[0]
+      return assignedRole === role
+    })
 
   const changeRange = (role: 'operational' | 'tactical' | 'strategist', bound: 'minimum' | 'maximum', value: number) => {
     const minimumKey = `minimum_${role === 'tactical' ? 'tactical' : role}_size_b` as keyof ModelRoutingPolicy
@@ -710,7 +717,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     const next = { ...routingPolicy, intelligence_level: 'custom' as const, [bound === 'minimum' ? minimumKey : maximumKey]: value }
     const minimum = Number(next[minimumKey])
     const maximum = Number(next[maximumKey])
-    if (minimum > maximum || !rangeHasModel(minimum, maximum)) {
+    if (minimum > maximum || !rangeHasModel(role, next)) {
       setErrorMsg(`The ${role} range must contain at least one cataloged chat model.`)
       return
     }
@@ -868,7 +875,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       <div className={styles.sectionBlock}>
         <div className={styles.sectionHeaderWithSubtitle}>
           <h3 className={styles.sectionTitle}>Models</h3>
-          <p className={styles.sectionSubtitle}>{t('modelsRuntimeClassification')}</p>
+          <p className={styles.sectionSubtitle}>{t('modelsRuntimeClassification')} {t('modelsParameterSizeHint')}</p>
         </div>
         <div className={styles.routingPolicyBox}>
           <div className={styles.sectionHeaderWithSubtitle}>

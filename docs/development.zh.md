@@ -171,6 +171,7 @@ Web 与 Desktop 共用同一对命令。`start:*` 启动上一次 `pnpm run buil
 ```sh
 pnpm run start:web       # serve built Web artifacts through the source launcher (the same launch as pnpm dsh web)
 pnpm run dev:web         # build, serve, and rebuild Web client bundles on source edits
+pnpm run desktop         # launch built Desktop artifacts
 pnpm run start:desktop   # launch built Desktop artifacts
 pnpm run dev:desktop     # build, then launch Desktop
 ```

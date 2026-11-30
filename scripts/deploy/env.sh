@@ -27,7 +27,7 @@ get_current_version() {
 get_current_tag() {
   local version
   version=$(get_current_version)
-  printf '%s%s\n' "${RELEASE_TAG_PREFIX:-local-v}" "$version"
+  printf '%s%s\n' "${RELEASE_TAG_PREFIX:-v}" "$version"
 }
 
 windows_bootstrap=$(node -e 'console.log(Buffer.from(process.argv[1], "utf16le").toString("base64"))' '$encoded = [Console]::In.ReadToEnd(); & ([ScriptBlock]::Create([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded))))')

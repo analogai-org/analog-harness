@@ -41,7 +41,7 @@ Remote mode pushes `v<version>` tags and dispatches the GitHub workflow with the
 pnpm run deploy -- local patch
 ```
 
-Local mode uses `windows-builder` by default and accepts `WINDOWS_SSH_TARGET` as an override. It uses `local-v<version>` tags, builds Windows on the VM first and then macOS on the current Mac from the committed source revisions, uploads Chat backends and Harness installers to GitHub draft releases, then publishes both drafts after all uploads succeed. Package versions remain ordinary SemVer without the `local-` tag prefix.
+Local mode uses `windows-builder` by default and accepts `WINDOWS_SSH_TARGET` as an override. It uses `v<version>` tags, builds Windows on the VM first and then macOS on the current Mac from the committed source revisions, uploads Chat backends and Harness installers to GitHub draft releases, then publishes both drafts after all uploads succeed.
 
 Before it commits or tags source changes, local preflight requires the Windows SSH target to be reachable and checks its x64 MSVC toolchain. The deployment uses an existing VM and does not create or delete it.
 
@@ -50,7 +50,7 @@ Before it commits or tags source changes, local preflight requires the Windows S
 
 Local builds create temporary `analog-mac-chat.*` and `analog-mac-desktop.*` directories on macOS, plus a `C:\b\r-*` directory on the Windows VM. Disposable clones, virtual environments, download caches, temporary files, and artifacts live there and are removed on ordinary success or failure. Existing checkouts, development data, and shared caches are preserved. Abrupt termination, a disconnected VM, or locked Windows files can leave the printed temporary directory behind; inspect that directory before removing it. Upload or cleanup errors fail the command.
 
-Source commits, version commits, tags, and remote uploads are not rolled back after failure. Cross-repository pushes and release publication cannot be atomic. Inspect all five repositories and release records before retrying. Tags created by the deployment command pin the Foundation, Deepthink, and Deepact commits. To resume local artifacts for one of those drafts, pass `--tag=local-v<version>` and optionally `--from=mac-chat`, `mac-desktop`, `win-chat`, `win-desktop`, or `publish`; the checkouts must be clean and at the tagged Chat and Harness commits, and completed artifacts are skipped. Remote mode reuses a running workflow or reruns a failed workflow for the same tag. Do not force-push or reuse a published version.
+Source commits, version commits, tags, and remote uploads are not rolled back after failure. Cross-repository pushes and release publication cannot be atomic. Inspect all five repositories and release records before retrying. Tags created by the deployment command pin the Foundation, Deepthink, and Deepact commits. To resume local artifacts for one of those drafts, pass `--tag=v<version>` and optionally `--from=mac-chat`, `mac-desktop`, `win-chat`, `win-desktop`, or `publish`; the checkouts must be clean and at the tagged Chat and Harness commits, and completed artifacts are skipped. Remote mode reuses a running workflow or reruns a failed workflow for the same tag. Do not force-push or reuse a published version.
 
 <a id="dev-note"></a>
 ## Dev Note

@@ -41,7 +41,7 @@ pnpm run deploy -- remote patch
 pnpm run deploy -- local patch
 ```
 
-本地模式默认使用 `windows-builder`，也接受 `WINDOWS_SSH_TARGET` 覆盖。它使用 `local-v<version>` 标签，先在虚拟机上构建 Windows，再在当前 Mac 上构建 macOS，使用已提交的源代码版本，将 Chat 后端和 Harness 安装包上传到 GitHub release 草稿，并在全部上传成功后发布两个草稿。包版本仍为普通 SemVer，不包含标签中的 `local-` 前缀。
+本地模式默认使用 `windows-builder`，也接受 `WINDOWS_SSH_TARGET` 覆盖。它使用 `v<version>` 标签，先在虚拟机上构建 Windows，再在当前 Mac 上构建 macOS，使用已提交的源代码版本，将 Chat 后端和 Harness 安装包上传到 GitHub release 草稿，并在全部上传成功后发布两个草稿。
 
 本地预检会先确认 Windows SSH 目标可连接，并检查 x64 MSVC 工具链，然后才提交或标记源代码更改。部署使用现有虚拟机，不会创建或删除虚拟机。
 
@@ -50,7 +50,7 @@ pnpm run deploy -- local patch
 
 本地构建会在 macOS 上创建临时的 `analog-mac-chat.*` 和 `analog-mac-desktop.*` 目录，并在 Windows 虚拟机的 `C:\b\r-*` 下创建目录。临时克隆、虚拟环境、下载缓存、临时文件和产物均位于这些目录中，并在正常成功或失败时删除。已有仓库、开发数据和共享缓存予以保留。强制终止、虚拟机断连或 Windows 文件被占用可能留下输出中记录的临时目录；删除前请检查该目录。上传或清理错误会使命令失败。
 
-失败后不会回滚源代码提交、版本提交、标签或远端上传。跨仓库推送和 release 发布无法保证原子性。重试前请检查五个仓库及 release 记录。部署命令创建的标签会固定 Foundation、Deepthink 和 Deepact 提交。要继续上传其中一个草稿的本地产物，请传入 `--tag=local-v<version>`，并可选用 `--from=mac-chat`、`mac-desktop`、`win-chat`、`win-desktop` 或 `publish`；工作区必须干净，且 Chat 与 Harness 必须检出标签对应的提交，已完成的产物会跳过。远程模式会复用正在运行的 workflow，或重新运行失败的 workflow。不要强制推送或复用已发布版本。
+失败后不会回滚源代码提交、版本提交、标签或远端上传。跨仓库推送和 release 发布无法保证原子性。重试前请检查五个仓库及 release 记录。部署命令创建的标签会固定 Foundation、Deepthink 和 Deepact 提交。要继续上传其中一个草稿的本地产物，请传入 `--tag=v<version>`，并可选用 `--from=mac-chat`、`mac-desktop`、`win-chat`、`win-desktop` 或 `publish`；工作区必须干净，且 Chat 与 Harness 必须检出标签对应的提交，已完成的产物会跳过。远程模式会复用正在运行的 workflow，或重新运行失败的 workflow。不要强制推送或复用已发布版本。
 
 <a id="dev-note"></a>
 ## 开发备注

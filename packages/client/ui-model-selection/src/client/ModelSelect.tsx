@@ -85,7 +85,7 @@ export function ModelSelect(
   const selectedStrategist = chatRoutes?.selectedStrategist ?? chatRoutes?.strategist[0]
   const lastServedTactical = chatRoutes?.lastServedTactical
   const lastServedStrategist = chatRoutes?.lastServedStrategist
-  const intelligenceLevel = chatRoutes?.intelligenceLevel ?? 'high'
+  const intelligenceLevel = chatRoutes?.intelligenceLevel ?? 'low'
 
   const choices = useMemo(() => groups.flatMap(group =>
     group.models.map(model => ({
@@ -153,8 +153,8 @@ export function ModelSelect(
       tactical: selectedTactical === undefined ? '' : routeKey(selectedTactical.provider, selectedTactical.model),
       strategist: selectedStrategist === undefined ? '' : routeKey(selectedStrategist.provider, selectedStrategist.model),
       autoCycleModels: chatRoutes.autoCycleModels ?? true,
-      intelligenceLevel: chatRoutes.intelligenceLevel ?? 'high',
-      autoIntelligence: chatRoutes.autoIntelligence ?? true,
+      intelligenceLevel: chatRoutes.intelligenceLevel ?? 'low',
+      autoIntelligence: chatRoutes.autoIntelligence ?? false,
     })
   }, [chatDialogOpen, chatDraft, chatRoutes, selectedStrategist, selectedTactical])
 
@@ -252,8 +252,8 @@ export function ModelSelect(
       tactical: selectedTactical === undefined ? '' : routeKey(selectedTactical.provider, selectedTactical.model),
       strategist: selectedStrategist === undefined ? '' : routeKey(selectedStrategist.provider, selectedStrategist.model),
       autoCycleModels: chatRoutes.autoCycleModels ?? true,
-      intelligenceLevel: chatRoutes.intelligenceLevel ?? 'high',
-      autoIntelligence: chatRoutes.autoIntelligence ?? true,
+      intelligenceLevel: chatRoutes.intelligenceLevel ?? 'low',
+      autoIntelligence: chatRoutes.autoIntelligence ?? false,
     })
     setChatDialogOpen(true)
     reload()
@@ -532,7 +532,7 @@ export function ModelSelect(
                 { tactical: selectedTactical, strategist: selectedStrategist },
                 chatRoutes.autoCycleModels ?? true,
                 newLevel,
-                chatRoutes.autoIntelligence ?? true
+                chatRoutes.autoIntelligence ?? false
               )
             }
           }}
@@ -566,7 +566,7 @@ export function ModelSelect(
               <select
                 className={css.chatSelect}
                 aria-label={t('chat.intelligence')}
-                value={chatDraft?.intelligenceLevel ?? 'high'}
+                value={chatDraft?.intelligenceLevel ?? 'low'}
                 disabled={chatSaving}
                 onChange={event => setChatDraft(current => current === null ? null : { ...current, intelligenceLevel: event.target.value as ChatRouteDraft['intelligenceLevel'] })}
               >
@@ -625,7 +625,7 @@ export function ModelSelect(
                 <div className={css.chatOptionTitle}>{t('chat.autoIntelligence')}</div>
                 <div className={css.chatOptionHint}>{t('chat.autoIntelligenceHint')}</div>
               </div>
-              <Switch checked={chatDraft?.autoIntelligence ?? true} disabled={chatSaving || chatDraft === null} label={t('chat.autoIntelligence')} onChange={autoIntelligence => setChatDraft(current => current === null ? null : { ...current, autoIntelligence })} />
+              <Switch checked={chatDraft?.autoIntelligence ?? false} disabled={chatSaving || chatDraft === null} label={t('chat.autoIntelligence')} onChange={autoIntelligence => setChatDraft(current => current === null ? null : { ...current, autoIntelligence })} />
             </div>
             <div className={css.chatCursorStatus}>
               <span>{t('chat.lastServed')}: {displayModelName(lastServedTactical?.name ?? t('chat.none'))}/{displayModelName(lastServedStrategist?.name ?? t('chat.none'))}</span>

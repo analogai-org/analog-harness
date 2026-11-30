@@ -22,7 +22,7 @@ Options:
 Examples:
   pnpm run deploy -- local patch
   pnpm run deploy -- remote minor
-  pnpm run deploy -- local --tag=local-v0.3.35 --from=win-chat
+  pnpm run deploy -- local --tag=v0.3.35 --from=win-chat
   pnpm run deploy -- remote --tag=v0.3.35
 EOF
 }
@@ -40,8 +40,7 @@ fi
 DEPLOYMENT_TYPE=$1
 shift
 [[ $DEPLOYMENT_TYPE == local || $DEPLOYMENT_TYPE == remote ]] || { usage >&2; exit 2; }
-RELEASE_TAG_PREFIX=local-v
-[[ $DEPLOYMENT_TYPE != remote ]] || RELEASE_TAG_PREFIX=v
+RELEASE_TAG_PREFIX=v
 BUMP_REQUEST=patch
 RELEASE_TAG=
 FROM_STAGE=

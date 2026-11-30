@@ -76,6 +76,7 @@ export function developmentLauncher(options: DevelopmentAppOptions, bundle: stri
   ]
   return [
     '#!/bin/sh',
+    'unset ELECTRON_RUN_AS_NODE',
     ...Object.entries(environment).map(([key, value]) => `export ${key}=${quote(value)}`),
     `cd ${quote(options.appRoot)}`,
     `exec ${args.map(quote).join(' ')} "$@"`,

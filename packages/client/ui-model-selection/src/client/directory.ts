@@ -135,6 +135,9 @@ export class ModelDirectory {
   /**
    * Save both Chat route selections through one Host request.
    * @param routes - concrete tactical and strategist selections.
+   * @param autoCycleModels - whether routes cycle after retryable provider errors.
+   * @param intelligenceLevel - model-size profile used when automatic adjustment is off.
+   * @param autoIntelligence - whether requests try the profiles from Smartest to Fastest.
    * @returns the Host result.
    */
   async selectChatRoutes(routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean): Promise<RemoteResult<void>> {
