@@ -32,8 +32,13 @@ git -C "$build_root/analog-harness" checkout --detach HEAD
   cd "$build_root/analog-harness"
   pnpm install --frozen-lockfile
   pnpm run build:official
+  prebuilt_dir="$PWD/apps/desktop/prebuilt"
+  mkdir -p "$prebuilt_dir"
+  gh release download "$tag" --repo "$CHAT_REPO" --pattern analog-chat-service-mac-arm64.tar.gz --dir "$prebuilt_dir"
+  tar -xzf "$prebuilt_dir/analog-chat-service-mac-arm64.tar.gz" -C "$prebuilt_dir"
+  rm -f "$prebuilt_dir/analog-chat-service-mac-arm64.tar.gz"
   pnpm --dir apps/desktop run prepare:analog
-  pnpm --dir apps/desktop exec electron-builder --config analog-builder.config.mjs --mac --arm64 --publish never
+  env -u GH_TOKEN -u GITHUB_TOKEN pnpm --dir apps/desktop exec electron-builder --config analog-builder.config.mjs --mac --arm64 --publish never
 )
 
 mac_output="$build_root/analog-harness/apps/desktop/release-builds"

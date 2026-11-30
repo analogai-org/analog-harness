@@ -143,8 +143,23 @@ function Invoke-AnalogBuild {
 
             pnpm --dir apps/desktop run prepare:analog
             if ($LASTEXITCODE) { throw "Desktop preparation failed" }
-            pnpm --dir apps/desktop exec electron-builder --config analog-builder.config.mjs --win --x64 --publish never
-            if ($LASTEXITCODE) { throw "Electron packaging failed" }
+            $githubTokens = @{
+                GH_TOKEN = [Environment]::GetEnvironmentVariable('GH_TOKEN', 'Process')
+                GITHUB_TOKEN = [Environment]::GetEnvironmentVariable('GITHUB_TOKEN', 'Process')
+            }
+            try {
+                Remove-Item Env:GH_TOKEN, Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+                pnpm --dir apps/desktop exec electron-builder --config analog-builder.config.mjs --win --x64 --publish never
+                if ($LASTEXITCODE) { throw "Electron packaging failed" }
+            } finally {
+                foreach ($name in $githubTokens.Keys) {
+                    if ($null -eq $githubTokens[$name]) {
+                        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+                    } else {
+                        [Environment]::SetEnvironmentVariable($name, $githubTokens[$name], 'Process')
+                    }
+                }
+            }
 
             $unpackedExe = 'apps/desktop/release-builds/win-unpacked/resources/analog-chat-service/analog-chat-service.exe'
             node apps/desktop/scripts/smoke-chat-backend.mjs $unpackedExe

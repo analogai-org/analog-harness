@@ -50,6 +50,10 @@ gh api user --jq .login | Out-Null
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 py -3.12 --version | Out-Null
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+if (-not (Test-Path $vcvars)) { throw "Visual Studio 2022 C++ Build Tools are required at $vcvars" }
+$compiler = cmd.exe /c ("call " + [char]34 + $vcvars + [char]34 + " && where cl.exe")
+if ($LASTEXITCODE -or -not $compiler) { throw "The x64 MSVC compiler is not available through vcvars64.bat" }
 Write-Output "Windows build host is ready."
 '
   windows_powershell "$windows_check" || release_fail "Windows build host $WINDOWS_SSH_TARGET is not ready"

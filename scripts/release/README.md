@@ -43,6 +43,8 @@ pnpm run deploy -- local patch
 
 Local mode uses `windows-builder` by default and accepts `WINDOWS_SSH_TARGET` as an override. It uses `local-v<version>` tags, builds Windows on the VM first and then macOS on the current Mac from the committed source revisions, uploads Chat backends and Harness installers to GitHub draft releases, then publishes both drafts after all uploads succeed. Package versions remain ordinary SemVer without the `local-` tag prefix.
 
+Before it commits or tags source changes, local preflight requires the Windows SSH target to be reachable and checks its x64 MSVC toolchain. The deployment uses an existing VM and does not create or delete it.
+
 <a id="cleanup-and-recovery"></a>
 ## Cleanup and recovery
 

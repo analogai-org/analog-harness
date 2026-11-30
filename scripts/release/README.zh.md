@@ -43,6 +43,8 @@ pnpm run deploy -- local patch
 
 本地模式默认使用 `windows-builder`，也接受 `WINDOWS_SSH_TARGET` 覆盖。它使用 `local-v<version>` 标签，先在虚拟机上构建 Windows，再在当前 Mac 上构建 macOS，使用已提交的源代码版本，将 Chat 后端和 Harness 安装包上传到 GitHub release 草稿，并在全部上传成功后发布两个草稿。包版本仍为普通 SemVer，不包含标签中的 `local-` 前缀。
 
+本地预检会先确认 Windows SSH 目标可连接，并检查 x64 MSVC 工具链，然后才提交或标记源代码更改。部署使用现有虚拟机，不会创建或删除虚拟机。
+
 <a id="cleanup-and-recovery"></a>
 ## 清理与恢复
 
