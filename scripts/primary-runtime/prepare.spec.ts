@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { zipSync } from 'fflate'
 import { expect, it } from 'vitest'
-import { downloadPrimaryRuntimeAsset, prepareOfficeSkillAssets, primaryRuntimePayloadDigest, smokePrimaryRuntime, unpackPrimaryRuntimeWheel } from './prepare.ts'
+import { downloadPrimaryRuntimeAsset, installPrimaryRuntimePayload, prepareOfficeSkillAssets, primaryRuntimePayloadDigest, smokePrimaryRuntime, unpackPrimaryRuntimeWheel } from './prepare.ts'
 import lock from './lock.json' with { type: 'json' }
 
 it('covers every SDK wheel target with the shared interpreter lock', () => {
@@ -135,6 +135,44 @@ it('copies complete Office resources outside the application archive and removes
     expect(await readFile(join(destination, 'scripts', 'check_office.py'), 'utf8')).toBe('print("checker")\n')
     await expect(readFile(join(destination, 'obsolete.py'))).rejects.toMatchObject({ code: 'ENOENT' })
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+it('copies a staged runtime after a cross-filesystem rename failure', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-runtime-stage-'))
+  try {
+    const source = join(root, 'staging', 'payload')
+    const destination = join(root, 'carrier', 'primary-runtime')
+    await mkdir(join(source, 'dependencies', 'python'), { recursive: true })
+    await mkdir(destination, { recursive: true })
+    await writeFile(join(source, 'runtime.json'), '{"python":"3.12"}\n')
+    await writeFile(join(source, 'dependencies', 'python', 'python.exe'), 'runtime')
+    await writeFile(join(destination, 'obsolete.txt'), 'old runtime')
+    const crossDeviceRename = () => { throw Object.assign(new Error('cross-device rename'), { code: 'EXDEV' }) }
+
+    installPrimaryRuntimePayload(source, destination, crossDeviceRename)
+
+    expect(await readFile(join(destination, 'runtime.json'), 'utf8')).toBe('{"python":"3.12"}\n')
+    expect(await readFile(join(destination, 'dependencies', 'python', 'python.exe'), 'utf8')).toBe('runtime')
+    await expect(readFile(join(destination, 'obsolete.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('removes the destination when copying a runtime after EXDEV fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-runtime-stage-'))
+  try {
+    const destination = join(root, 'carrier', 'primary-runtime')
+    await mkdir(destination, { recursive: true })
+    await writeFile(join(destination, 'obsolete.txt'), 'old runtime')
+    const crossDeviceRename = () => { throw Object.assign(new Error('cross-device rename'), { code: 'EXDEV' }) }
+
+    expect(() => installPrimaryRuntimePayload(join(root, 'missing-payload'), destination, crossDeviceRename)).toThrow()
+
+    await expect(readFile(destination)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 it('gives Python-only payloads a distinct identity', () => {

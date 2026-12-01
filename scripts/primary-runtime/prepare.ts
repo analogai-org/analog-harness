@@ -88,6 +88,29 @@ export async function prepareOfficeSkillAssets(source: string, destination: stri
   await cp(source, destination, { recursive: true, dereference: true })
 }
 
+/**
+ * Install a prepared runtime, copying it when the staging and output paths are on different filesystems.
+ * @param source - Complete staged runtime directory.
+ * @param destination - Carrier-owned runtime directory.
+ * @param move - Rename operation used before the cross-filesystem copy fallback.
+ * @returns Nothing; removes a partial destination if the fallback copy fails.
+ * @throws Rethrows other rename failures and fallback copy failures.
+ */
+export function installPrimaryRuntimePayload(source: string, destination: string, move: typeof renameSync = renameSync): void {
+  rmSync(destination, { recursive: true, force: true })
+  try {
+    move(source, destination)
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error) || error.code !== 'EXDEV') throw error
+    try {
+      cpSync(source, destination, { recursive: true })
+    } catch (copyError) {
+      rmSync(destination, { recursive: true, force: true })
+      throw copyError
+    }
+  }
+}
+
 /** A locked interpreter and wheel target. */
 export type PrimaryRuntimeTarget = keyof typeof lock.targets
 
@@ -159,8 +182,7 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
     writeFileSync(join(output, 'runtime.json'), `${JSON.stringify(manifest, undefined, 2)}\n`)
     rmSync(paths.downloads, { recursive: true, force: true })
     const destination = join(paths.runtime, 'primary-runtime')
-    rmSync(destination, { recursive: true, force: true })
-    renameSync(output, destination)
+    installPrimaryRuntimePayload(output, destination)
   } finally {
     rmSync(staging, { recursive: true, force: true })
   }
