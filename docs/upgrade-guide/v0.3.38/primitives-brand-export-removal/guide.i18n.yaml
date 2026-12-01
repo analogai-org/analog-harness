@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.38/primitives-brand-export-removal/guide.md
+/:
+  en: ef3c315cf95e15d7
+  zh: d4ea36eae43c7ac5
+/client-brand-artwork-exports-were-removed:
+  en: eaa7695140d4dc06
+  zh: 25edc4b1cb67f3a3
+/client-brand-artwork-exports-were-removed/change:
+  en: a42a0a3c125b7e84
+  zh: cd173d71732a2975
+/client-brand-artwork-exports-were-removed/migration:
+  en: a27f8c9f53317e6a
+  zh: a0b943795d3513cb

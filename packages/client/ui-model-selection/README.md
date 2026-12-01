@@ -27,9 +27,9 @@ The Web GUI lets users switch the model and reasoning effort for an existing ses
 <a id="use-this-package"></a>
 ## Use this package
 
-DeepSeek account and API-key routes appear as separate provider groups, each exposing the same configured model catalog.
+Account and API-key routes appear as separate provider groups, each exposing the same configured model catalog.
 
-The composer displays the selected Chat tactical and strategist models together. Its Agent intelligence button opens a dialog for the Fastest, Balanced, Smartest, and Custom profiles and automatic intelligence adjustment. The model dialog selects operational, tactical, and strategist models, controls automatic cycling, and links to Models settings. Cycling is enabled by default; Chat keeps using the current model until a rate limit or another retryable provider error moves it to the next eligible model. Settings edits, reopening the picker, and returning focus to Harness refresh the catalog. Existing Session history stays intact.
+The composer displays the selected Chat tactical and strategist models together. Its Agent intelligence button opens a dialog for the Fastest, Balanced, Smartest, and Custom profiles and automatic intelligence adjustment. The model dialog selects operational, tactical, and strategist models, controls automatic cycling, and links to Models settings. Cycling is enabled by default; Chat keeps using the current model until a rate limit or another retryable provider error moves it to the next eligible model. One shared refresh checks Chat-backed catalogs each second while the client is open, including across new sessions and startup outages. An empty failed catalog shows “Models unavailable” and can be retried from the model menu. Settings edits, reopening the picker, and returning focus to Harness also refresh the catalog. Existing Session history stays intact.
 
 Mount this plugin alongside `ui-conversation` and the commands package; the composer shows the model seat next to the pending indicator, and `/model` opens the same directory as a popup. Clicking the trigger opens the model list directly. `↑`/`↓` move through model or effort rows; search retains focus while its highlight moves. Enter and Tab settle the highlighted model or focused row. Escape and `Shift+Tab` return from effort to the model list, then close to the trigger. Other catalogs retain Session-specific selections and display a saved model ID when its entry is unavailable.
 
@@ -41,7 +41,7 @@ The button's model menu shows search only when its full catalog contains more th
 
 Model and reasoning-effort names use weight 400 (regular) in the composer menu, including the selected item. The search field follows the command popup's compact treatment with transparent background and border in both palettes, with no leading icon and a caption-tone placeholder. The clear button appears for a nonempty query and restores the full list with focus in the search field.
 
-Both entries group models by provider, with DeepSeek Account first and DeepSeek second; third-party providers retain their catalog order. Both use the shared, asynchronously observed sticky headings from [ui-primitives](../ui-primitives/README.md#understand-the-implementation): transparent at rest, with the theme's 94%-opaque fill only while pinned, and `md` corners outside macOS Desktop. The composer menu shows model and effort names only. Navigation chevrons use `--dsw-alias-menu-icon`. The `/model` popup shows provider names as group headings and model names as rows, without repeating the provider on each row or showing catalog descriptions. Its search placeholder, no-match text, and empty-catalog text use the same localized labels as the composer model menu. The popup applies the selected model's default effort; the composer can then choose any advertised effort. An adapter without reasoning metadata leaves the Effort row absent; there is no arbitrary effort input.
+Both entries group models by provider, with Account first and Direct API second; third-party providers retain their catalog order. Both use the shared, asynchronously observed sticky headings from [ui-primitives](../ui-primitives/README.md#understand-the-implementation): transparent at rest, with the theme's 94%-opaque fill only while pinned, and `md` corners outside macOS Desktop. The composer menu shows model and effort names only. Navigation chevrons use `--dsw-alias-menu-icon`. The `/model` popup shows provider names as group headings and model names as rows, without repeating the provider on each row or showing catalog descriptions. Its search placeholder, no-match text, and empty-catalog text use the same localized labels as the composer model menu. The popup applies the selected model's default effort; the composer can then choose any advertised effort. An adapter without reasoning metadata leaves the Effort row absent; there is no arbitrary effort input.
 
 The composer replaces the model and effort text with the Models icon when the expanded controls cannot share one line, and restores the text when space permits. The full selection remains available in the trigger's accessible name, tooltip, and menu.
 
@@ -51,7 +51,7 @@ Catalog availability does not block sending with a saved selection; request exec
 
 ### Selection failures
 
-When another writer owns the Session, model-selection failures tell the user to quit other running DSH instances and retry.
+When another writer owns the Session, model-selection failures tell the user to close the other app window and retry.
 
 -----
 

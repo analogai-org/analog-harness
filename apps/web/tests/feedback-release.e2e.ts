@@ -113,7 +113,7 @@ describe.each(MODE === 'record' ? ['deepseek-official'] : ['deepseek-official', 
       telemetryMode: 'FEEDBACK_ONLY',
       telemetryScheduledDelayMillis: 10,
       replayProviders: [
-        { id: 'deepseek-official', name: 'DeepSeek', models: [
+        { id: 'deepseek-official', name: 'Direct API', models: [
           { id: 'deepseek-v4-flash', name: 'DeepSeek-V4-Flash', contextWindow: 128_000 },
         ] },
         { id: 'feedback-mock', name: 'Feedback mock', models: [

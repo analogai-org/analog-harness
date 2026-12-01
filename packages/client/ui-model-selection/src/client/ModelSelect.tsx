@@ -164,12 +164,6 @@ export function ModelSelect(
     })
   }, [chatDialogOpen, chatDraft, chatRoutes, selectedOperational, selectedStrategist, selectedTactical])
 
-  useEffect(() => {
-    if (!chatMode) return
-    const refresh = window.setInterval(() => { load() }, 1000)
-    return () => { window.clearInterval(refresh) }
-  }, [chatMode, load])
-
   const reload = (): void => {
     lastActionRef.current = 'load'
     load()
@@ -503,32 +497,38 @@ export function ModelSelect(
   }
 
   const waiting = state.current === null && state.status === 'loading'
+  const unavailable = state.current === null
+    && (state.status === 'error' || (state.status === 'ready' && state.groups.length === 0))
   const modelName = currentChoice?.model.name
     ?? (state.current === null ? undefined : state.current.model)
   const intelligenceLabel = t(`chat.${intelligenceLevel}`)
   const effortLabel = state.retainedEffort ?? activeEffortName
 
-  const triggerLabel = chatMode
-    ? chatRoutes === undefined
-      ? t('chat.unavailable')
-      : `${displayModelName(selectedTactical?.name ?? t('chat.unavailable'))}/${displayModelName(selectedStrategist?.name ?? t('chat.unavailable'))}`
-    : waiting
-      ? t('trigger.loading')
-      : (modelName ?? t('trigger.fallback'))
+  const triggerLabel = unavailable
+    ? t('trigger.unavailable')
+    : chatMode
+      ? chatRoutes === undefined
+        ? t('chat.unavailable')
+        : `${displayModelName(selectedTactical?.name ?? t('chat.unavailable'))}/${displayModelName(selectedStrategist?.name ?? t('chat.unavailable'))}`
+      : waiting
+        ? t('trigger.loading')
+        : (modelName ?? t('trigger.fallback'))
 
-  const triggerAria = chatMode
-    ? chatRoutes === undefined
-      ? t('trigger.chatUnavailableAria')
-      : t('trigger.chatAria', {
-        tactical: displayModelName(selectedTactical?.name ?? t('chat.unavailable')),
-        strategist: displayModelName(selectedStrategist?.name ?? t('chat.unavailable')),
-        intelligence: intelligenceLabel,
-      })
-    : waiting
-      ? t('trigger.loading')
-      : state.current === null
-        ? t('trigger.selectAria')
-        : (effortLabel ? t('trigger.ariaEffort', { model: triggerLabel, effort: effortLabel }) : t('trigger.aria', { model: triggerLabel }))
+  const triggerAria = unavailable
+    ? t('trigger.unavailableAria')
+    : chatMode
+      ? chatRoutes === undefined
+        ? t('trigger.chatUnavailableAria')
+        : t('trigger.chatAria', {
+          tactical: displayModelName(selectedTactical?.name ?? t('chat.unavailable')),
+          strategist: displayModelName(selectedStrategist?.name ?? t('chat.unavailable')),
+          intelligence: intelligenceLabel,
+        })
+      : waiting
+        ? t('trigger.loading')
+        : state.current === null
+          ? t('trigger.selectAria')
+          : (effortLabel ? t('trigger.ariaEffort', { model: triggerLabel, effort: effortLabel }) : t('trigger.aria', { model: triggerLabel }))
 
   itemRefs.current = []
   let itemIndex = 0

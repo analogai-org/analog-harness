@@ -24,6 +24,18 @@
       "path": "../../boot/cmdline"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../core/scope"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../api/remotes/tsconfig.host.json"
+    },
+    {
       "path": "../../client/connection/tsconfig.host.json"
     },
     {

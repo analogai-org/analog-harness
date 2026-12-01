@@ -113,7 +113,7 @@ export function CreditsBadge() {
           setModalOpen(true)
           void fetchStatus()
         }}
-        title="AnalogAI Local Credits - Click to view or renew"
+        title="Credits - Click to view or renew"
       >
         <span className={css.icon}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -124,18 +124,20 @@ export function CreditsBadge() {
         <span className={css.label}>Credits</span>
       </button>
 
-      <button
-        type="button"
-        className={css.redeemBtn}
-        onClick={() => {
-          setErrorMsg(null)
-          setSuccessMsg(null)
-          setModalOpen(true)
-          void fetchStatus()
-        }}
-      >
-        Request Credits
-      </button>
+      {status !== null && creditsRemaining < 500 && (
+        <button
+          type="button"
+          className={css.redeemBtn}
+          onClick={() => {
+            setErrorMsg(null)
+            setSuccessMsg(null)
+            setModalOpen(true)
+            void fetchStatus()
+          }}
+        >
+          Request Credits
+        </button>
+      )}
 
       <Modal
         open={modalOpen}
@@ -149,7 +151,7 @@ export function CreditsBadge() {
             <span className={css.infoLabel}>Available Balance</span>
             <div className={css.balanceGroup}>
               <span className={css.infoValue}>
-                {creditsRemaining.toLocaleString()} / {(status?.credits_total ?? 500).toLocaleString()} Credits
+                {creditsRemaining.toLocaleString()} / {(status?.credits_total ?? 10000).toLocaleString()} Credits
               </span>
               <button
                 type="button"

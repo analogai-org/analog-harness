@@ -74,8 +74,6 @@ function parseState(value: unknown, platform: NodeJS.Platform): CommandState {
   }
 }
 
-function format(text: string, path: string): string { return text.replace('{path}', path) }
-
 function sameCommand(left: string, right: string, platform: NodeJS.Platform): boolean {
   return platform === 'win32' ? win32.normalize(left).toLowerCase() === win32.normalize(right).toLowerCase() : normalize(left) === normalize(right)
 }
@@ -92,9 +90,9 @@ export function presentCommandManagement(
 ): MessageBoxOptions {
   const other = state.activeCommand !== undefined && !sameCommand(state.activeCommand, state.destination, platform)
   const detail = [
-    format(messages.cliCommandLocation, state.destination),
-    ...state.activeCommand === undefined ? [] : [format(messages.cliCommandSelected, state.activeCommand)],
-    ...state.target === undefined ? [] : [format(messages.cliCommandTarget, state.target)],
+    messages.cliCommandLocation,
+    ...state.activeCommand === undefined ? [] : [messages.cliCommandSelected],
+    ...state.target === undefined ? [] : [messages.cliCommandTarget],
     ...other ? [messages.cliCommandShadowed] : [],
     ...state.selectionUnknown ? [messages.cliCommandSelectionUnknown] : [],
   ].join('\n\n')
@@ -202,8 +200,7 @@ export class DesktopCommandManager {
       if (operation === 'install' && (state.selectionUnknown || (!ownsSelection && (state.occupied || state.activeCommand !== undefined)))) {
         const confirmation = await this.options.show({
           type: 'warning', title: messages.cliCommandTitle, message: messages.cliCommandSwitch,
-          detail: (state.selectionUnknown ? messages.cliCommandSelectionUnknown
-            : format(messages.cliCommandSelected, state.activeCommand ?? state.destination))
+          detail: (state.selectionUnknown ? messages.cliCommandSelectionUnknown : messages.cliCommandSelected)
             + '\n\n' + messages.cliCommandPreserve,
           buttons: [messages.cliCommandContinue, messages.cancel], defaultId: 1, cancelId: 1,
         })
@@ -218,9 +215,9 @@ export class DesktopCommandManager {
         message: operation === 'remove' ? messages.cliCommandRemoved : messages.cliCommandInstalled,
         detail: [operation === 'install' ? messages.cliCommandNewTerminal : state.backup !== undefined && state.managed ? messages.cliCommandPreviousRestored : messages.cliCommandOtherKept,
           ...shadowed && operation === 'install' && current.activeCommand !== undefined
-            ? [format(messages.cliCommandSelected, current.activeCommand), messages.cliCommandShadowed] : [],
+            ? [messages.cliCommandSelected, messages.cliCommandShadowed] : [],
           ...current.selectionUnknown && operation === 'install' ? [messages.cliCommandSelectionUnknown] : [],
-          ...result.preservedBackup === undefined ? [] : [format(messages.cliCommandBackupKept, result.preservedBackup)],
+          ...result.preservedBackup === undefined ? [] : [messages.cliCommandBackupKept],
         ].join('\n\n'),
         buttons: [messages.cliCommandClose],
       })

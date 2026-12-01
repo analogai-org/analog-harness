@@ -324,6 +324,7 @@ export function onboardingReadiness(state: ModelsSettingsState): OnboardingReadi
     || candidate.entry.provider === 'deepseek-official')
     ?? state.rows[0]
   if (row === undefined) return { kind: 'adapter-absent' }
+  if (row.entry.settingsNs === '') return { kind: 'adapter-absent' }
   if (!row.entry.active) {
     return {
       kind: 'unavailable',

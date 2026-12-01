@@ -80,10 +80,10 @@ const PRESET_MODELS: Record<string, Array<{ id: string; name?: string }>> = {
     { id: 'claude-3-opus-20240229', name: 'Claude 3 Opus' },
   ],
   deepseek: [
-    { id: 'deepseek-reasoner', name: 'DeepSeek R1 (Reasoner)' },
-    { id: 'deepseek-chat', name: 'DeepSeek V3 (Chat)' },
-    { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
-    { id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' },
+    { id: 'deepseek-reasoner', name: 'R1 (Reasoner)' },
+    { id: 'deepseek-chat', name: 'V3 (Chat)' },
+    { id: 'deepseek-v4-pro', name: 'V4 Pro' },
+    { id: 'deepseek-v4-flash', name: 'V4 Flash' },
   ],
   gemini: [
     { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
@@ -102,8 +102,8 @@ const PRESET_MODELS: Record<string, Array<{ id: string; name?: string }>> = {
     { id: 'grok-4.5', name: 'Grok 4.5' },
   ],
   openrouter: [
-    { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1 (OpenRouter)' },
-    { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3 (OpenRouter)' },
+    { id: 'deepseek/deepseek-r1', name: 'R1 (OpenRouter)' },
+    { id: 'deepseek/deepseek-chat', name: 'V3 (OpenRouter)' },
     { id: 'anthropic/claude-3.7-sonnet', name: 'Claude 3.7 Sonnet (OpenRouter)' },
     { id: 'anthropic/claude-3.5-haiku', name: 'Claude 3.5 Haiku (OpenRouter)' },
     { id: 'openai/gpt-4o', name: 'GPT-4o (OpenRouter)' },
@@ -113,7 +113,7 @@ const PRESET_MODELS: Record<string, Array<{ id: string; name?: string }>> = {
     { id: 'llama3.3', name: 'Llama 3.3' },
     { id: 'llama3.1', name: 'Llama 3.1' },
     { id: 'qwen2.5-coder', name: 'Qwen 2.5 Coder' },
-    { id: 'deepseek-r1', name: 'DeepSeek R1' },
+    { id: 'deepseek-r1', name: 'R1' },
     { id: 'mistral', name: 'Mistral' },
   ],
   vllm: [
@@ -167,7 +167,7 @@ const DEFAULT_WELCOME_PRESETS: Record<string, ProviderPreset> = {
     keyRequired: true,
   },
   deepseek: {
-    name: 'DeepSeek',
+    name: 'Account API',
     baseUrl: 'https://api.deepseek.com/v1',
     teacherModel: 'deepseek-reasoner',
     studentModel: 'deepseek-chat',
@@ -481,7 +481,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     <>
       <div className="titlebar" aria-hidden="true" />
       <main className="welcome">
-        <img className="brand" src="assets/analog-logo.png" alt="Analog AI" />
+        <img className="brand" src="assets/app-icon.png" alt="Harness" />
 
         {step === 'entry' && (
           <>

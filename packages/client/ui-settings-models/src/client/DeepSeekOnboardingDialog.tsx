@@ -111,7 +111,7 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
   const editor = (
     <OnboardingModal title={t('onboardingTitle')}>
       <p className={styles.description}>
-        Select your AI model provider to sign in with OAuth or configure an API key.
+        {t('onboardingDescription')}
       </p>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
@@ -179,7 +179,7 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
           }}
           onClick={() => setSelectedProvider('deepseek-official')}
         >
-          DeepSeek
+          Account API
         </button>
       </div>
 

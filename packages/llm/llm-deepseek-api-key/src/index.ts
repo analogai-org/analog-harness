@@ -40,10 +40,10 @@ export function apply(ctx: Context, config: Config): void {
     )
   }
   ctx.llm.registerConfigurableProviders([
-    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
+    { provider: PROVIDER, displayName: 'Direct API', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
   ])
   registerDeepSeekProvider(ctx, PROVIDER, {
-    options, providerName: 'DeepSeek',
+    options, providerName: 'Direct API',
     resolveAuth: async connection => isLocalChatEndpoint(connection.baseURL)
       ? { headers: {} }
       : { headers: { 'x-api-key': await resolveApiKey(connection) } },

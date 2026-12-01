@@ -1,6 +1,6 @@
 {
-  "name": "AnalogAI Harness",
-  "short_name": "DSH",
+  "name": "Harness",
+  "short_name": "Harness",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

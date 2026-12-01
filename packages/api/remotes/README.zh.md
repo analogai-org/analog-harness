@@ -48,6 +48,8 @@ Host entry 为每条 Client 流独立注册一组 allowlist listener 和一个�
 
 无 payload 的 `schedule/changed` 事件使 Schedule 任务查询失效；Client 在收到通知及重连后重新读取。无 payload 的 `permission-presets/catalog-changed` 事件使进程目录失效。Client 在首次读取 `permissionPresets.catalog()` 前先订阅，并在通知后重新读取完整快照；该事件不携带目录状态，也不改变 Session 序号。
 
+Desktop Browser 操作使用作用域化的 `sidebar-browser/control` waterfall。每项请求携带所属 Agent 与 Session，Desktop Client 据此路由至该 Session 的应用内 Browser；页面数据以 JSON 通过同一条可取消的事件路径返回。
+
 <a id="build-boundary"></a>
 ## 构建边界
 

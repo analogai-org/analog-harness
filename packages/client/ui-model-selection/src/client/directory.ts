@@ -26,7 +26,7 @@ export interface ModelDirectoryState {
   groups: readonly ModelProviderGroup[]
   /** Chat's independently selected operational, tactical, and strategist runtime routes. */
   chatRoutes?: NonNullable<import('@deepseek-ai/dsh-api-session-controller/types').ModelCatalog['chatRoutes']>
-  /** Whether the current catalog belongs to Chat and must not use the provider menu. */
+  /** Whether Chat owns the catalog, including when no Chat model is available. */
   chatMode: boolean
   /** Provider-local failures from the last load; usable groups stay usable. */
   failures: readonly ModelCatalogFailure[]
@@ -191,7 +191,7 @@ export class ModelDirectory {
         current: catalog.value === null ? null : this.store.getSnapshot().current,
         ...retainedEffort === undefined ? {} : { retainedEffort },
         routable: null,
-        chatMode: catalog.value?.chatMode ?? this.store.getSnapshot().chatMode,
+        chatMode: catalog.value === null ? this.store.getSnapshot().chatMode : chatBacked,
         groups: catalog.value?.groups ?? [],
         ...(catalog.value?.chatRoutes === undefined ? {} : { chatRoutes: catalog.value.chatRoutes }),
         failures: catalog.value?.failures ?? [],
@@ -206,7 +206,7 @@ export class ModelDirectory {
       && group.models.some(model => model.id === selection.model))
     this.store.set({
       current: selection,
-      chatMode: catalog.value.chatMode === true,
+      chatMode: chatBacked,
       ...retainedEffort === undefined ? {} : { retainedEffort },
       routable,
       groups: catalog.value.groups,

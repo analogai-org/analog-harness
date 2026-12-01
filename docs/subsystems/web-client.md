@@ -33,6 +33,8 @@ The Connection owns request URL resolution, correlation, the `/api` carrier, tru
 
 The internal `$events` logical stream is the Connection generation source. Its opening `ready` frame carries the Host home used for path display and establishes the generation after Host listeners are attached, before any controller begins a baseline read. `ctx.remote.$on()` delivers allowlisted ordinary events to the root Client Context and scoped waterfall events to the resolved Session Context; a waterfall listener returns a result, calls `next()`, or rejects.
 
+Desktop Browser tools send `SidebarBrowserControlRequest` values through the scoped `sidebar-browser/control` waterfall and receive `SidebarBrowserControlResult`. The Client checks that the requesting Agent belongs to the named Session before it dispatches an operation to that Session's mounted Chromium tab. The [Browser package README](../../packages/client/ui-sidebar-browser/README.md) owns the available actions, page-data filtering, and operation failures.
+
 ## Client models
 
 Each API controller package owns a paired Host and Client face. The Host side owns authoritative mutation and stream production. The Client side owns an identity-stable, React-free model over the same generated wire types and exposes observable snapshots plus commands. UI packages consume these Client services and do not reproduce transport state in component stores.
@@ -98,3 +100,35 @@ Use the four detailed references according to the extension being added:
 - [API Gateway](../api-gateway.md) for Host methods, generated Remote contributions, streams, and forwarded events.
 - [Web Client Slots](slots.md) for components, hooks, stores, injection, and placement.
 - [Conversation](conversation.md) for durable event correlation, target snapshots, and Chat or Trajectory view contributions.
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="sidebar-browser-events"></a>
+
+### `sidebar-browser/*` events
+
+<a id="sidebar-browsercontrol--waterfall"></a>
+
+#### `sidebar-browser/control` — waterfall
+
+Route one browser operation to the Client that owns the matching Session.
+
+```ts cordis-catalog
+/**
+ * Route one browser operation to the Client that owns the matching Session.
+ * @param request - Session and Chromium operation.
+ * @mode waterfall
+ */
+'sidebar-browser/control'( this: Scoped<Agent>, request: SidebarBrowserControlRequest, next: () => Promise<SidebarBrowserControlResult>, ): Promise<SidebarBrowserControlResult>
+```
+
+Types: [Agent](core.md) · [Scoped](scope.md)
+
+Source: [`packages/api/remotes/src/types.ts`](../../packages/api/remotes/src/types.ts)
+<!-- END GENERATED cordis-surface -->

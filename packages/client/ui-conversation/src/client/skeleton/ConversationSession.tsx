@@ -130,9 +130,11 @@ export function ConversationSessionHeader({
             </div>
           </>
         )}
-        <div className={css.headerUtilities}>
-          {renderSlot('conversation.session.header.utilities', {})}
-        </div>
+        {!hideChrome && (
+          <div className={css.headerUtilities}>
+            {renderSlot('conversation.session.header.utilities', {})}
+          </div>
+        )}
         <div className={css.headerCorner} data-conversation-header-corner="">
           {renderSlot('conversation.session.header.corner', {})}
         </div>

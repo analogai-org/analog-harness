@@ -328,7 +328,7 @@ export class DeepSeekSearchProvider implements WebSearchProvider {
     throw new WebError(
       `DeepSeek search has no API key for "${ref}"; store it through the credentials service`
       + ' (the web Models page writes it), export it in the launching environment, or set a literal'
-      + ' "apiKey" in the web-search-deepseek config; a conversation using a DeepSeek Account model'
+      + ' "apiKey" in the web-search-deepseek config; a conversation using an account-backed model'
       + ' searches with the account sign-in instead',
       'WEB_PROVIDER_CREDENTIAL_MISSING',
     )

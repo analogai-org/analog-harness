@@ -33,6 +33,8 @@ Connection 拥有请求 URL 解析、request correlation、`/api` carrier、trus
 
 内部 `$events` logical stream 是 Connection generation source。它的 opening `ready` frame 携带用于路径显示的 Host home，并在 Host listener 已挂载、任何 controller 开始 baseline read 之前建立 generation。`ctx.remote.$on()` 把 allowlist 内的普通 event 交付给 root Client Context，并把 scoped waterfall event 交付给已解析的 Session Context；waterfall listener 可以返回结果、调用 `next()` 或拒绝。
 
+Desktop Browser 工具通过作用域化的 `sidebar-browser/control` waterfall 发送 `SidebarBrowserControlRequest`，并接收 `SidebarBrowserControlResult`。Client 会先验证请求 Agent 属于指定 Session，再把操作派发到该 Session 已挂载的 Chromium 标签页。[Browser package README](../../packages/client/ui-sidebar-browser/README.zh.md)说明可用操作、页面数据筛选与操作失败。
+
 ## Client models
 
 每个 API controller 包都拥有配对的 Host face 与 Client face。Host 侧拥有权威 mutation 与 stream 生产；Client 侧基于相同的生成 wire type 维护 identity 稳定、与 React 无关的 model，并公开 observable snapshot 与 command。UI 包消费这些 Client service，不在 component store 中复制 transport state。
@@ -98,3 +100,35 @@ Web 和桌面端共享[代码工作工具偏好](../../packages/client/ui-settin
 - [API Gateway](../api-gateway.zh.md)：Host method、生成的 Remote contribution、stream 与 forwarded event。
 - [Web Client Slots](slots.zh.md)：component、hook、store、injection 与 placement。
 - [Conversation](conversation.zh.md)：持久 event correlation、target snapshot，以及 Chat 或 Trajectory view contribution。
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="sidebar-browser-events"></a>
+
+### `sidebar-browser/*` events
+
+<a id="sidebar-browsercontrol--waterfall"></a>
+
+#### `sidebar-browser/control` — waterfall
+
+Route one browser operation to the Client that owns the matching Session.
+
+```ts cordis-catalog
+/**
+ * Route one browser operation to the Client that owns the matching Session.
+ * @param request - Session and Chromium operation.
+ * @mode waterfall
+ */
+'sidebar-browser/control'( this: Scoped<Agent>, request: SidebarBrowserControlRequest, next: () => Promise<SidebarBrowserControlResult>, ): Promise<SidebarBrowserControlResult>
+```
+
+Types: [Agent](core.zh.md) · [Scoped](scope.zh.md)
+
+Source: [`packages/api/remotes/src/types.ts`](../../packages/api/remotes/src/types.ts)
+<!-- END GENERATED cordis-surface -->

@@ -37,10 +37,10 @@ export function apply(ctx: Context, config: Config): void {
     }
   }
   ctx.llm.registerConfigurableProviders([
-    { provider: PROVIDER, displayName: 'DeepSeek Account', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
+    { provider: PROVIDER, displayName: 'Account', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
   ])
   registerDeepSeekProvider(ctx, PROVIDER, {
-    options, resolveAuth, providerName: 'DeepSeek Account',
+    options, resolveAuth, providerName: 'Account',
     discoverModels: async (provider) => {
       const connection = options()
       try { await resolveAuth(connection) }

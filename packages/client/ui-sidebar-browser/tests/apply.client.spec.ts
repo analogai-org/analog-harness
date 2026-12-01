@@ -59,6 +59,8 @@ async function boot(platform: ShortcutPlatform = 'macos', runtime: 'desktop' | '
     openTabFromTarget: vi.fn() }
   const registry = new ShortcutRegistry(runtime, platform)
   ctx.provide('sidebarRight', sidebar as never)
+  ctx.provide('remote', { $on: vi.fn(() => () => {}) } as never)
+  ctx.provide('sessions', { scopeOf: vi.fn(() => undefined) } as never)
   ctx.provide('shortcuts', { register: (command: ShortcutCommand) => registry.register(command) } as never)
   ctx.provide('sidebarRightTabs', tabs as never)
   ctx.provide('workspaces', { list: createSnapshotStore({ phase: 'ready', items: [] }) } as never)
@@ -75,7 +77,6 @@ describe('ui-sidebar-browser apply', () => {
     const bridge: DesktopBrowserBridge = {
       acquire,
       release: vi.fn(async () => {}),
-      onOpenRequested: vi.fn(() => () => {}),
     }
     vi.stubGlobal('dshDesktop', { protocolVersion, browser: bridge })
     const h = await boot()

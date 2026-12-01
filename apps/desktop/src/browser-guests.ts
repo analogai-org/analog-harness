@@ -1,15 +1,23 @@
 /** Main-process ownership and fixed isolation policy for Sidebar webview guests. */
-import { randomUUID } from 'node:crypto'
-import { app, session, type BrowserWindow, type Session, type WebContents } from 'electron'
-import type { DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
-import { DESKTOP_IPC } from './ipc.ts'
+import { createHash, randomUUID } from 'node:crypto'
+import { app, BrowserWindow, session, type BrowserWindowConstructorOptions, type Session, type WebContents } from 'electron'
+import type { DesktopBrowserLeaseId, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 
 interface GuestLease {
   readonly owner: WebContents
   readonly partition: string
+  readonly popups: Set<BrowserWindow>
   attached: boolean
   guest?: WebContents
   releaseInput?: () => void
+}
+
+/** Destroy a popup immediately and wait until its renderer has exited. */
+function closePopup(popup: BrowserWindow): Promise<void> {
+  if (popup.isDestroyed()) return Promise.resolve()
+  const destroyed = new Promise<void>((resolve) => { popup.webContents.once('destroyed', resolve) })
+  popup.destroy()
+  return destroyed
 }
 
 /** Owns workspace storage partitions independently from individual tab guests. */
@@ -21,7 +29,7 @@ export class DesktopBrowserGuests {
   constructor(private readonly hostUrl: () => string | undefined) {}
 
   /**
-   * Reserve one guest in a workspace's process-lifetime partition.
+   * Reserve one guest in a persistent workspace partition.
    * @param owner - authenticated primary application WebContents.
    * @param workspace - workspace identity received over IPC.
    * @returns opaque lease and the partition approved for it.
@@ -32,12 +40,13 @@ export class DesktopBrowserGuests {
     }
     let partition = this.partitions.get(workspace)
     if (partition === undefined) {
-      partition = `dsh-sidebar-browser-${randomUUID()}`
+      const key = createHash('sha256').update(workspace).digest('hex')
+      partition = `persist:dsh-sidebar-browser-${key}`
       this.configureSession(session.fromPartition(partition))
       this.partitions.set(workspace, partition)
     }
     const lease = randomUUID() as DesktopBrowserLeaseId
-    this.leases.set(lease, { owner, partition, attached: false })
+    this.leases.set(lease, { owner, partition, popups: new Set(), attached: false })
     return { lease, partition }
   }
 
@@ -54,11 +63,15 @@ export class DesktopBrowserGuests {
     if (lease.owner !== owner) throw new Error('desktop browser: guest belongs to another window')
     lease.releaseInput?.()
     this.leases.delete(key)
+    const popups = [...lease.popups].map(closePopup)
+    lease.popups.clear()
     const guest = lease.guest
     if (guest !== undefined && !guest.isDestroyed()) {
       const destroyed = new Promise<void>((resolve) => { guest.once('destroyed', resolve) })
       guest.close({ waitForBeforeUnload: false })
-      await destroyed
+      await Promise.all([destroyed, ...popups])
+    } else {
+      await Promise.all(popups)
     }
   }
 
@@ -78,7 +91,7 @@ export class DesktopBrowserGuests {
         return
       }
       lease.attached = true
-      // Keep Electron's allowpopups dispatch flag; the guest handler still denies native windows.
+      // Keep Electron's allowpopups dispatch flag; the guest handler applies the popup policy.
       for (const key of Object.keys(preferences)) {
         if (key !== 'disablePopups') Reflect.deleteProperty(preferences, key)
       }
@@ -106,16 +119,28 @@ export class DesktopBrowserGuests {
         lease.guest = guest
         attachedLease = id
         lease.releaseInput = attachInput(guest, id)
-        guest.once('destroyed', () => { lease.releaseInput?.(); this.leases.delete(id) })
+        guest.once('destroyed', () => {
+          lease.releaseInput?.()
+          this.leases.delete(id)
+          const popups = [...lease.popups].map(closePopup)
+          lease.popups.clear()
+          void Promise.all(popups).catch((error: unknown) => { console.error('desktop browser popup cleanup failed', error) })
+        })
       })
-      guest.setWindowOpenHandler(({ url, postBody }) => {
+      guest.setWindowOpenHandler(({ url }) => {
         const lease = attachedLease === undefined ? undefined : this.leases.get(attachedLease)
-        if (attachedLease !== undefined && lease?.guest === guest && lease.owner === owner && !owner.isDestroyed()
-          && postBody === undefined && this.allowedNavigation(url)) {
-          const request: DesktopBrowserOpenRequest = { lease: attachedLease, url: new URL(url).href }
-          owner.send(DESKTOP_IPC.browserOpenRequested, request)
+        if (lease === undefined || lease.guest !== guest || lease.owner !== owner || owner.isDestroyed()
+          || !this.allowedPopup(url)) return { action: 'deny' }
+        return { action: 'allow', overrideBrowserWindowOptions: this.popupWindowOptions(window, lease.partition) }
+      })
+      guest.on('did-create-window', (popup) => {
+        const id = attachedLease
+        const lease = id === undefined ? undefined : this.leases.get(id)
+        if (id === undefined || lease === undefined || lease.guest !== guest || lease.owner !== owner || owner.isDestroyed()) {
+          popup.destroy()
+          return
         }
-        return { action: 'deny' }
+        this.trackPopup(id, lease, popup)
       })
       guest.on('will-frame-navigate', (event) => {
         if (event.isMainFrame && !this.allowedNavigation(event.url)) event.preventDefault()
@@ -138,6 +163,50 @@ export class DesktopBrowserGuests {
     owner.once('destroyed', releaseAll)
   }
 
+  /** Keep authenticated popups in the guest's workspace session and close them with their opener. */
+  private trackPopup(id: DesktopBrowserLeaseId, lease: GuestLease, popup: BrowserWindow): void {
+    lease.popups.add(popup)
+    popup.once('closed', () => { lease.popups.delete(popup) })
+    const contents = popup.webContents
+    contents.setWindowOpenHandler(({ url }) => {
+      if (this.leases.get(id) !== lease || lease.guest === undefined || !this.allowedPopup(url)) return { action: 'deny' }
+      return { action: 'allow', overrideBrowserWindowOptions: this.popupWindowOptions(popup, lease.partition) }
+    })
+    contents.on('did-create-window', (child) => {
+      if (this.leases.get(id) !== lease || lease.guest === undefined) { child.destroy(); return }
+      this.trackPopup(id, lease, child)
+    })
+    contents.on('will-frame-navigate', (event) => {
+      if (event.isMainFrame && event.url !== 'about:blank' && !this.allowedNavigation(event.url)) event.preventDefault()
+    })
+    contents.on('will-redirect', (event, url, _inPlace, mainFrame) => {
+      if (mainFrame && !this.allowedNavigation(url)) event.preventDefault()
+    })
+  }
+
+  /** Apply the Browser guest's isolation to a child window while retaining its opener. */
+  private popupWindowOptions(parent: BrowserWindow, partition: string): BrowserWindowConstructorOptions {
+    return {
+      parent,
+      show: true,
+      autoHideMenuBar: true,
+      webPreferences: {
+        session: session.fromPartition(partition),
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        nodeIntegrationInSubFrames: false,
+        contextIsolation: true,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        webviewTag: false,
+        plugins: false,
+        navigateOnDragDrop: false,
+        devTools: !app.isPackaged,
+      },
+    }
+  }
+
   private configureSession(browserSession: Session): void {
     browserSession.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
     browserSession.setPermissionCheckHandler(() => false)
@@ -158,6 +227,11 @@ export class DesktopBrowserGuests {
     const url = new URL(value)
     return ['http:', 'https:'].includes(url.protocol) && url.username === '' && url.password === ''
       && !this.isApplicationHost(url)
+  }
+
+  /** Permit one inert blank popup so its opener can set the first HTTP(S) URL. */
+  private allowedPopup(value: string): boolean {
+    return value === 'about:blank' || this.allowedNavigation(value)
   }
 
   private isApplicationHost(url: URL): boolean {

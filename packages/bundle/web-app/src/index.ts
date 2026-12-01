@@ -17,9 +17,11 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { networkInterfaces } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Fiber } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { addHarnessSourceSection, auditStartupEntries } from '@deepseek-ai/dsh-app-boot'
+import type { Agent } from '@deepseek-ai/dsh-agent/types'
+import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import * as FrontendStatic from '@deepseek-ai/dsh-host-frontend-static'
 import { launchedThroughSsh, launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
@@ -27,7 +29,9 @@ import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-shell-env'
+import type {} from '@deepseek-ai/dsh-system-prompt'
 import { parsePublicUrl } from './public-url.ts'
+import { installBrowserTools } from './browser-tools.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'web-app'
@@ -40,7 +44,7 @@ const ANNOUNCED_ROOTS = new WeakSet<Context>()
 const WEB_RUNTIME_SERVICE = 'webRuntime'
 
 /** Services required before the web runtime can mount. */
-export const inject = ['webServer']
+export const inject = ['webServer', 'agents']
 
 /** Plugin config: composed deployment settings plus per-invocation command-line values. */
 export interface Config {
@@ -239,6 +243,7 @@ export const internals: {
  * @param config - validated {@link Config}.
  */
 export function apply(ctx: Context, config: Config): void {
+  if (ctx.get('profileContext')?.name === 'desktop') installDesktopBrowserTools(ctx)
   const runtime = resolveLanTrust(ctx.webServer.host, config.trustedHosts)
   // The schema validates a present string; an explicit YAML `null` bypasses
   // the string transform and reaches here, meaning unset.
@@ -317,4 +322,32 @@ export function apply(ctx: Context, config: Config): void {
       }
     })
   }
+}
+
+/** Install Browser tools in existing and future Desktop Agent scopes. */
+function installDesktopBrowserTools(ctx: Context): void {
+  const fibers = new Map<Agent, Fiber>()
+  const install = (agent: Agent): void => {
+    if (fibers.has(agent)) return
+    const fiber = agent.ctx.inject(['tools', 'systemPrompt'], (agentCtx) => {
+      agentCtx.effect(() => installBrowserTools(agentCtx, ctx, agent), `web-app: Browser tools ${agent.id}`)
+    })
+    fibers.set(agent, fiber)
+  }
+  ctx.on('agent/created', ({ agent }) => { install(agent) })
+  ctx.on('agent/disposed', ({ agent }) => {
+    const fiber = fibers.get(agent)
+    fibers.delete(agent)
+    if (fiber !== undefined) void fiber.dispose().catch((error: unknown) => {
+      console.error('Desktop Browser tools disposal failed', error)
+    })
+  })
+  for (const agent of ctx.agents.list()) install(agent)
+  ctx.effect(() => () => {
+    const pending = [...fibers.values()]
+    fibers.clear()
+    for (const fiber of pending) void fiber.dispose().catch((error: unknown) => {
+      console.error('Desktop Browser tools disposal failed', error)
+    })
+  }, 'web-app: Desktop Browser tools')
 }

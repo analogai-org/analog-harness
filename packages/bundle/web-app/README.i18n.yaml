@@ -18,11 +18,14 @@
   en: 3bd37b85139d2fa7
   zh: ba86c807eb83866e
 /deepseek-ai-dsh-web-app/use-this-package/starting-the-web-gui:
-  en: b7ab01cfe9fed40f
-  zh: 23703ab7727c3ab5
+  en: 99af875fa9189228
+  zh: 432e2e77cc2a38aa
+/deepseek-ai-dsh-web-app/use-this-package/using-the-in-app-browser-desktop:
+  en: 5ebb6597f0feda40
+  zh: 9e5c348ba54e925b
 /deepseek-ai-dsh-web-app/use-this-package/configuration:
-  en: a9ee366c5af68a6c
-  zh: 2711d7a3926e1101
+  en: 1b2388245c21f388
+  zh: 9681d8b528e9e5cf
 /deepseek-ai-dsh-web-app/use-this-package/listening-trust-and-public-deployments:
   en: a79add86cb73d966
   zh: 78b58259f98ed063
@@ -48,8 +51,8 @@
   en: b5ed8ff0056ca9da
   zh: fdc1fa4f14cb00b3
 /deepseek-ai-dsh-web-app/understand-the-implementation/source-map:
-  en: e41444bed021a121
-  zh: 44088a90df50d5b4
+  en: 27c62b0159360441
+  zh: b8b840675ae3a83a
 /deepseek-ai-dsh-web-app/further-exploration:
   en: f81694f7424e2988
   zh: 6643f9227039e228
@@ -68,6 +71,18 @@
 /deepseek-ai-dsh-web-app/model-experience/harness-source-and-web-surface-context/kv-cache-effect:
   en: 1d7d87f54b20b563
   zh: d150a51615d278e8
+/deepseek-ai-dsh-web-app/model-experience/desktop-browser-tools:
+  en: b41cdd3db682d0ad
+  zh: 149f442ccbee3d21
+/deepseek-ai-dsh-web-app/model-experience/desktop-browser-tools/what-the-model-sees:
+  en: 21cf8ae3bab780e7
+  zh: 75e01e257bac49e0
+/deepseek-ai-dsh-web-app/model-experience/desktop-browser-tools/token-effect:
+  en: d422c0e8c3262601
+  zh: 475c2f5138d43379
+/deepseek-ai-dsh-web-app/model-experience/desktop-browser-tools/kv-cache-effect:
+  en: 6e0c8a2ec1c01c8b
+  zh: db65f4ba5efcc204
 /deepseek-ai-dsh-web-app/known-limitations-and-deferred-work:
   en: d6de1d07249ef3b0
   zh: 49d01329256e2eb3

@@ -820,15 +820,22 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
 @Remote('create') create(request: SessionCreateRequest): Promise<SessionCreateValue>
 
 /**
- * Select one Session-local model after explicitly resuming the Session; save the default in the background.
+ * Save Chat's main model without activating or writing a Session; other deployments use Session-local selection.
  * @param request - Session identity and requested model selection.
- * @returns the normalized selection installed for the Session, without waiting for default persistence.
+ * @returns the committed Chat model or the normalized non-Chat Session selection.
  */
 @Remote('selectModel') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>
 
 /**
- * Select the first available account model after login when no provider API key is configured.
- * @returns after saving the first available model or retaining the existing default.
+ * Save Chat's route selections together.
+ * @param request - Session identity, required tactical and strategist routes, and an optional operational route.
+ * @returns Chat's accepted route selections.
+ */
+@Remote('selectChatModels') selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue>
+
+/**
+ * Keep Chat model configuration unchanged; other deployments may initialize an account default after login.
+ * @returns without a Harness model write for Chat, otherwise after default initialization or retention.
  */
 @Remote async initializeDefaultModel(): Promise<void>
 

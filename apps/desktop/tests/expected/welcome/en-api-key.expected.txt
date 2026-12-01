@@ -1,7 +1,7 @@
-AnalogAI Harness
-AnalogAI Harness
+Harness
+Harness
 Add an API key to get started
-Configure official DeepSeek models to start using Harness
+Configure the account provider to get started
 Enter API key [password]
 Save and continue [disabled]
 Set up later

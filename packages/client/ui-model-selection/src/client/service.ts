@@ -59,8 +59,14 @@ export class ModelDirectoryResolver extends Service {
     if (typeof window !== 'undefined') ctx.effect(() => {
       const refresh = (): void => { this.catalog.refresh() }
       window.addEventListener('focus', refresh)
-      return () => { window.removeEventListener('focus', refresh) }
-    }, 'ui-model-selection: refresh after returning from Chat settings')
+      const poll = window.setInterval(() => {
+        void this.catalog.load(true).catch(() => { /* selectors expose the shared error */ })
+      }, 1000)
+      return () => {
+        window.clearInterval(poll)
+        window.removeEventListener('focus', refresh)
+      }
+    }, 'ui-model-selection: refresh the shared model catalog')
   }
 
   /**

@@ -64,7 +64,7 @@ const DEFAULT_PRESETS: ProviderPreset[] = [
   { id: 'ollama', name: 'Ollama (Local)', baseUrl: 'http://localhost:11434/v1', keyHint: 'None or ollama' },
   { id: 'gemini', name: 'Google Gemini', baseUrl: '', keyHint: 'AIzaSy...' },
   { id: 'nvidia', name: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', keyHint: 'nvapi-...' },
-  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', keyHint: 'sk-...' },
+  { id: 'deepseek', name: 'Account API', baseUrl: 'https://api.deepseek.com/v1', keyHint: 'sk-...' },
   { id: 'grok', name: 'Grok (xAI)', baseUrl: 'https://api.x.ai/v1', keyHint: 'xai-...' },
   { id: 'mistral', name: 'Mistral AI', baseUrl: '', keyHint: '...' },
   { id: 'together', name: 'Together AI', baseUrl: '', keyHint: '...' },

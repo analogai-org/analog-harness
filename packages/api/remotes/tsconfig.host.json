@@ -51,6 +51,9 @@
       "path": "../../core/scope"
     },
     {
+      "path": "../../util/brand"
+    },
+    {
       "path": "../../util/deque"
     },
     {

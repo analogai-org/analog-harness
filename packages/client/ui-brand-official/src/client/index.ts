@@ -1,4 +1,4 @@
-/** Official AnalogAI Harness occupants for the generic browser-brand slots. */
+/** Official profile occupants for the generic sidebar-brand slots. */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -9,8 +9,7 @@ export const inject = ['slots']
 
 /**
  * Fill the sidebar brand slots as one declaration-aware registration set. The
- * conversation hero stays on its declaring package's animated fish fallback,
- * so the official build registers nothing there.
+ * conversation hero uses its text-only fallback and needs no registration.
  * @param ctx - Client root context.
  */
 export function apply(ctx: ClientContext): void {

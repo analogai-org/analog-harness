@@ -40,6 +40,14 @@ dsh --profile web --no-open --port 8080
 
 启动后你会看到 `dsh web:` 行，其根 URL 携带新的进程 token。除非 `--no-open` 或 SSH 会话抑制，否则默认浏览器会打开该 URL、取得签名 cookie，再重定向到不含认证参数的同一目录。页面加载且你可以与 agent 对话，就说明成功了。两种可预期的失败：前端未构建时，启动会以构建提示停止（checkout 中运行 `pnpm run build`）；浏览器无法打开时，stderr 会打印不含凭据的诊断，但服务器会继续运行——请自行打开已打印的启动 URL。
 
+### 使用应用内 Browser（Desktop）
+
+Desktop profile 在 Harness 右侧 Sidebar 中提供 Chromium。agent 的 `browser_open`、`browser_tabs`、`browser_snapshot`、`browser_navigate`、`browser_click`、`browser_type`、`browser_press_key` 和 `browser_scroll` 工具会操作用户看到的同一页面。不需要浏览器扩展或连接系统 Chrome。
+
+应用内 Browser 按 workspace 保存网站 Cookie 与 storage，Harness 重启后仍会保留登录状态。它不会导入系统 Chrome 的 Cookie；请在 Harness Browser 中登录一次。快照返回的页面文本与可见字段值会进入 Session 工具日志。密码字段不会显示，也不能填写。
+
+Web profile 不提供这些 Browser tab 或工具；它仍使用系统浏览器显示 Harness GUI。
+
 **设置 → 模型**显示 **DeepSeek**，使用 `DEEPSEEK_API_KEY`。默认模型为 `deepseek-official` / `deepseek-flash`（DeepSeek-V41-Flash）。[DeepSeek 插件](../../llm/llm-deepseek/README.zh.md#endpoint-and-wire-format)使用 Messages API。
 
 已保存的模型选择覆盖组合默认值。设置卡接受兼容 Messages 的 API 地址与凭据引用。
@@ -56,7 +64,7 @@ dsh --profile web --no-open --port 8080
 | `publicUrl` | 未设置 | 对外公告的 HTTP(S) 应用根；否则公告监听器的 loopback URL |
 | `trustedHosts` | `[]` | 允许从网络访问 GUI 的额外主机 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-app)列出了本运行时插件接受的字段及其 JSDoc。随发行版交付的组合插入 `schedule` 服务行与 `ui-schedule` 任务页面行，时钟读数与四个提醒工具则属于 `standard`、`cordis` 与 `ptc` 三个 preset。这三个 preset 的 `tool-subagent` 与 `tool-subagent-fork` 两行都 deny 这四个工具，因此被委派子 agent 的作用域不会列出它们。
+生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-app)列出了本运行时插件接受的字段及其 JSDoc。随发行版交付的组合插入 `schedule` 服务行与 `ui-schedule` 任务页面行；时钟读数与四个提醒工具属于 `standard`、`cordis` 和 `ptc` preset。运行时插件会在每个 Desktop Agent 作用域中注册 Browser 控件。
 
 <a id="public-deployments"></a>
 ### 监听、信任与公开部署
@@ -105,7 +113,8 @@ URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发�
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `web-app` 粘合插件：dist 解析、公告应用 URL、LAN 信任采样、提示词段落、bash 变量、URL 行、浏览器交接 |
+| [`src/index.ts`](src/index.ts) | `web-app` 粘合插件：dist 解析、公告应用 URL、LAN 信任采样、提示词段落、bash 变量、URL 行、浏览器交接与 Desktop Browser 工具 |
+| [`src/browser-tools.ts`](src/browser-tools.ts) | 应用内 Desktop Browser 的 agent 作用域控件 |
 | [`src/public-url.ts`](src/public-url.ts) | 公告根的校验与尾斜杠归一化；供本地导入的叶子模块，不属于包 API |
 | [`src/startup.ts`](src/startup.ts) | `web-startup` 提供方：`--host`、`--port`、`--public-url`、`--trusted-host`、`--no-open`、`--help` |
 | [`cordis.patch.yml`](cordis.patch.yml) | Web patch：重述的基础值、Web 宿主行、浏览器名录、preset 注册表 |
@@ -149,6 +158,20 @@ URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发�
 #### KV Cache 影响
 
 源码与 Web 段落位于第一方可复用指令之后。工具与配置一致时，不同 checkout 路径或应用 URL 不会改变前置前缀；不保证提供方复用缓存。
+
+### Desktop Browser 工具
+
+#### 模型会看到什么
+
+每个 Desktop Agent 都会收到 `browser_open`、`browser_tabs`、`browser_snapshot`、`browser_navigate`、`browser_click`、`browser_type`、`browser_press_key` 和 `browser_scroll` 工具 schema。`tool:browser` section 会说明页面内容不可信。快照会把可见页面内容与符合条件的字段值作为 tool result 返回；密码与文件字段会被排除。这些结果会进入 Session 日志。
+
+#### Token 影响
+
+每个 Desktop Agent 会增加八个工具 schema 和一段简短提示。只有 Browser 工具返回页面内容后，这些内容才会增加 token。
+
+#### KV Cache 影响
+
+只要 profile 和 Browser 工具列表不变，工具 schema 与提示就保持稳定。页面内容只出现在 tool result 中，不会改变固定前缀。
 
 ## 已知限制与延期工作
 

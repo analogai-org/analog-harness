@@ -27,7 +27,7 @@ describe.skipIf(MODE === 'record')('web e2e: DeepSeek Messages conversation', ()
       replayFixture,
       paceMs: 5,
       replayProviders: [{
-        id: 'deepseek-messages', name: 'DeepSeek',
+        id: 'deepseek-messages', name: 'Direct API',
         models: [{
           id: 'deepseek-v4-flash', name: 'DeepSeek-V4-Flash',
           contextWindow: 1_000_000, defaultMaxTokens: 256_000,
@@ -47,14 +47,14 @@ describe.skipIf(MODE === 'record')('web e2e: DeepSeek Messages conversation', ()
     try { await browser?.close() } finally { await scaffold?.close() }
   })
 
-  it('replays the historical Messages provider while displaying DeepSeek in the model selector', async () => {
+  it('replays the historical Messages provider while displaying its generic API label in the model selector', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-deepseek-messages-chat'))
     const prompts = fixtureUserPrompts(await readFile(replayFixture, 'utf8'))
     expect(prompts).toHaveLength(1)
     expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'deepseek-messages', model: 'deepseek-v4-flash' })
     await page.getByRole('button', { name: /^选择模型/ }).click()
     await page.getByRole('menuitem', { name: /模型/ }).click()
-    await page.getByText('DeepSeek', { exact: true }).waitFor()
+    await page.getByText('Direct API', { exact: true }).waitFor()
     await page.getByRole('button', { name: /^选择模型/ }).click()
     const input = page.locator('[data-composer-input]').first()
     const settled = scaffold.whenTurnSettled()

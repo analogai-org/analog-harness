@@ -48,6 +48,8 @@ The Host entry registers an independent allowlist listener set and queue for eac
 
 The payload-free `schedule/changed` event invalidates Schedule task queries; Clients re-read after a notification and reconnect. The payload-free `permission-presets/catalog-changed` event invalidates the process catalog. A Client subscribes before its first `permissionPresets.catalog()` read and re-reads the complete snapshot after a notification; the event carries no catalog state and changes no Session sequence.
 
+Desktop Browser actions use the scoped `sidebar-browser/control` waterfall. Each request carries the owning Agent and Session so the Desktop Client can route it to that Session's in-app Browser; page data returns as JSON through the same cancellation-aware event path.
+
 <a id="build-boundary"></a>
 ## Build boundary
 

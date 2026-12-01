@@ -15,7 +15,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-it('waits for a mounted container and observes native history, titles and new-tab requests', async () => {
+it('waits for a mounted container and observes native history and titles', async () => {
   const h = fixture()
   h.frame.goBack()
   h.frame.goForward()
@@ -55,17 +55,11 @@ it('waits for a mounted container and observes native history, titles and new-ta
   guest.emit('page-title-updated')
   guest.emit('did-stop-loading')
   expect(h.frame.getSnapshot()).toMatchObject({ loading: false, target: { url: guest.state.url, title: 'example.test' } })
-  const open = h.bridge.onOpenRequested.mock.calls[0]![1]
-  open('https://new.example/')
-  expect(h.openRequested).toHaveBeenCalledOnce()
   await h.frame.dispose()
-  open('https://late.example/')
   guest.emit('did-navigate')
   h.frame.loadUrl(target)
   h.frame.reload()
   h.frame.goBack()
-  expect(h.openRequested).toHaveBeenCalledOnce()
-  expect(h.opens.size).toBe(0)
   expect(h.bridge.release).toHaveBeenCalledExactlyOnceWith(h.reservation.lease)
 })
 

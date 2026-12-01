@@ -111,7 +111,7 @@ export function AccountNoticeCard({ notice, anchor, title, closeLabel, onShown, 
           <path d="M1.641 11.3645H12.36M5.053 13.3095H8.9479M7.4375 4.27422V2.70137912" stroke="currentColor" strokeWidth="0.875" />
         </svg>
       </span><span>{title}</span></div>
-      <p>{notice.message}</p>
+      <p>{notice.message.replace(/\b(?:DSH|DeepSeek)\b\s*/giu, '').trim()}</p>
     </div>
     <button type="button" className={css.close} aria-label={closeLabel} onClick={() => { onDismiss(notice.orderId) }}><IconCloseOutlineRegular size={10} /></button>
   </aside>, document.body)

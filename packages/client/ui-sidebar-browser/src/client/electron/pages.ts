@@ -18,5 +18,5 @@ export function createElectronPage(options: BrowserPageOptions, bridge: DesktopB
     unmounted: () => { frame.detach() },
   })
   const frame = new ElectronWebViewImpl(options, bridge, workspace, presentation)
-  return { frame, presentation }
+  return { frame, presentation, automation: frame }
 }

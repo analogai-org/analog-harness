@@ -40,6 +40,14 @@ dsh --profile web --no-open --port 8080
 
 After startup you see a `dsh web:` line whose root URL carries a fresh process token. Unless `--no-open` or an SSH session suppresses it, the default browser opens that URL, receives a signed cookie, and redirects to the same directory without the token. You know it worked when the page loads and you can chat with the agent. Two failures to expect: if the frontend is not built, startup stops with a build hint (`pnpm run build` in a checkout); if the browser cannot be opened, a credential-free diagnostic prints to stderr while the server keeps running — open the printed startup URL yourself.
 
+### Using the in-app Browser (Desktop)
+
+The Desktop profile includes Chromium in the Harness right Sidebar. The agent's `browser_open`, `browser_tabs`, `browser_snapshot`, `browser_navigate`, `browser_click`, `browser_type`, `browser_press_key`, and `browser_scroll` tools control the same pages users see there. No browser extension or separate Chrome connection is required.
+
+The in-app Browser keeps site cookies and storage in a persistent profile for each workspace, so sign-in state remains after Harness restarts. It does not import cookies from standalone Chrome; sign in once inside the Harness Browser. Page text and visible field values returned by snapshots enter the Session tool log. Password fields are omitted and cannot be filled.
+
+The Web profile does not include these Browser tabs or tools. It continues to use the system browser to display the Harness GUI.
+
 **Settings → Models** displays **DeepSeek**, using `DEEPSEEK_API_KEY`. The default is `deepseek-official` / `deepseek-flash` (DeepSeek-V41-Flash). The [DeepSeek plugin](../../llm/llm-deepseek/README.md#endpoint-and-wire-format) uses the Messages API.
 
 Saved model selections override the composition default. The settings card accepts a Messages-compatible API address and a credential reference.
@@ -56,7 +64,7 @@ Saved model selections override the composition default. The settings card accep
 | `publicUrl` | Unset | Advertised HTTP(S) application root; otherwise announce the listener's loopback URL |
 | `trustedHosts` | `[]` | Extra hosts allowed to reach the GUI from the network |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-app) lists this runtime plugin's accepted fields and their JSDoc. The shipped composition inserts the `schedule` service row and the `ui-schedule` task page row, while the clock reading and the four reminder tools belong to the `standard`, `cordis`, and `ptc` presets. The `tool-subagent` and `tool-subagent-fork` rows in those presets deny the four tools, so a delegated child's scope never lists them.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-app) lists this runtime plugin's accepted fields and their JSDoc. The shipped composition inserts the `schedule` service row and the `ui-schedule` task page row, while the clock reading and the four reminder tools belong to the `standard`, `cordis`, and `ptc` presets. Browser controls are installed in each Desktop Agent scope by the runtime plugin.
 
 <a id="public-deployments"></a>
 ### Listening, trust, and public deployments
@@ -105,7 +113,8 @@ The URL line and browser handoff are readiness signals: supervisors RPC as soon 
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | The `web-app` glue plugin: dist resolution, advertised application URL, LAN trust sampling, prompt sections, bash variable, URL line, browser handoff |
+| [`src/index.ts`](src/index.ts) | The `web-app` glue plugin: dist resolution, advertised application URL, LAN trust sampling, prompt sections, bash variable, URL line, browser handoff, and Desktop Browser tools |
+| [`src/browser-tools.ts`](src/browser-tools.ts) | Agent-scoped controls for the in-app Desktop Browser |
 | [`src/public-url.ts`](src/public-url.ts) | Advertised-root validation and trailing-slash normalization; a leaf module for local imports, not package API |
 | [`src/startup.ts`](src/startup.ts) | The `web-startup` provider: `--host`, `--port`, `--public-url`, `--trusted-host`, `--no-open`, `--help` |
 | [`cordis.patch.yml`](cordis.patch.yml) | The web patch: restated base values, web host rows, browser roster, preset registry |
@@ -149,6 +158,20 @@ One source line and one prompt paragraph per session plus two managed-environmen
 #### KV Cache effect
 
 Source and Web sections follow first-party reusable instructions. Different checkout paths or application URLs leave that preceding prefix unchanged when tools and configuration match; provider cache reuse is not guaranteed.
+
+### Desktop Browser tools
+
+#### What the model sees
+
+Each Desktop Agent receives the `browser_open`, `browser_tabs`, `browser_snapshot`, `browser_navigate`, `browser_click`, `browser_type`, `browser_press_key`, and `browser_scroll` tool schemas. The `tool:browser` section says page content is untrusted. Snapshots return visible page content and eligible field values as tool results; password and file fields are excluded. These results enter the Session log.
+
+#### Token effect
+
+Eight tool schemas and one short guidance section are added per Desktop Agent. Page content adds tokens only after a Browser tool returns it.
+
+#### KV Cache effect
+
+Tool schemas and guidance stay stable while the profile and Browser tool roster stay the same. Page content appears only in tool results and does not change the fixed prefix.
 
 ## Known Limitations and Deferred Work
 

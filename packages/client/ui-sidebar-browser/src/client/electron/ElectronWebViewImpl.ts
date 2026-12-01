@@ -6,6 +6,115 @@ import { emptyBrowserFrame, type BrowserFrame, type BrowserFrameState, type Brow
 import type { BrowserPageOptions } from '../browser/BrowserPage.ts'
 import { browserAddressCheckpoint, currentBrowserTarget } from '../browser/BrowserPersistence.ts'
 import { parseBrowserAddress, type BrowserTarget } from '../browser/url.ts'
+import type { BrowserAutomationAction } from '../browser/BrowserPage.ts'
+import type { SidebarBrowserControlResult } from '@deepseek-ai/dsh-api-remotes/types'
+import { isJsonValue } from '@deepseek-ai/dsh-util-values'
+
+/** Build one fixed DOM operation; page input is data and never becomes source code. */
+function automationScript(action: BrowserAutomationAction): string {
+  const encoded = JSON.stringify(action).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029')
+  return `(() => {
+    const action = ${encoded};
+    const visible = (element) => {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0
+        && box.width > 0 && box.height > 0;
+    };
+    const items = (selector) => Array.from(document.querySelectorAll(selector)).filter(visible);
+    const label = (element) => (element.innerText || element.getAttribute('aria-label')
+      || element.getAttribute('placeholder') || element.textContent || '').trim().slice(0, 300);
+    const clickables = () => items('a[href],button,input,select,textarea,[role="button"],[onclick]');
+    const fields = () => items('input:not([type="password"]):not([type="file"]),textarea,select,[contenteditable="true"]');
+    const fail = (error) => ({ ok: false, error });
+    try {
+      let data;
+      switch (action.kind) {
+        case 'snapshot': {
+          const elements = clickables().map((element, index) => ({
+            index, type: element.tagName.toLowerCase(), text: label(element),
+            ...(element instanceof HTMLAnchorElement ? { href: element.href } : {}),
+          }));
+          const editable = fields().map((element, index) => ({
+            index, type: element.tagName.toLowerCase(), text: label(element),
+            ...(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
+              ? { value: element.value } : {}),
+          }));
+          data = { url: location.href, title: document.title,
+            text: (document.body?.innerText || '').slice(0, 18000), elements, fields: editable };
+          break;
+        }
+        case 'click': {
+          const element = clickables()[action.index];
+          if (element === undefined) return JSON.stringify(fail('No visible page element has that index.'));
+          element.click();
+          data = { clicked: action.index, text: label(element) };
+          break;
+        }
+        case 'type': {
+          const element = fields()[action.index];
+          if (element === undefined) return JSON.stringify(fail('No visible text field has that index.'));
+          if (element instanceof HTMLInputElement && ['password', 'file'].includes(element.type)) {
+            return JSON.stringify(fail('Password and file fields cannot be filled by the Browser tool.'));
+          }
+          element.focus();
+          if (element instanceof HTMLInputElement) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, action.text);
+          } else if (element instanceof HTMLTextAreaElement) {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(element, action.text);
+          } else if (element instanceof HTMLSelectElement) {
+            const option = Array.from(element.options).find((candidate) => candidate.value === action.text
+              || candidate.textContent.trim() === action.text);
+            if (option === undefined) return JSON.stringify(fail('No select option matches that value.'));
+            element.value = option.value;
+          } else {
+            element.textContent = action.text;
+          }
+          element.dispatchEvent(new Event('input', { bubbles: true }));
+          element.dispatchEvent(new Event('change', { bubbles: true }));
+          data = { typed: action.index, characters: action.text.length };
+          break;
+        }
+        case 'press-key': {
+          const element = document.activeElement;
+          if (element === null || element === document.body) return JSON.stringify(fail('Focus a page field before pressing a key.'));
+          const key = action.key === 'Space' ? ' ' : action.key;
+          element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+          element.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
+          data = { key: action.key };
+          break;
+        }
+        case 'scroll': {
+          const amount = Math.max(200, Math.floor(window.innerHeight * 0.8)) * (action.direction === 'down' ? 1 : -1);
+          window.scrollBy({ top: amount, behavior: 'instant' });
+          data = { direction: action.direction, y: window.scrollY };
+          break;
+        }
+        default: return JSON.stringify(fail('This action is not supported by the in-app Browser.'));
+      }
+      return JSON.stringify({ ok: true, data });
+    } catch (error) {
+      return JSON.stringify(fail(error instanceof Error ? error.message : 'The page operation failed.'));
+    }
+  })()`
+}
+
+/** Validate values crossing from a page's main world into the Harness renderer. */
+function parseAutomationResult(value: unknown): SidebarBrowserControlResult {
+  if (typeof value !== 'string') return { ok: false, error: 'The page returned an invalid Browser result.' }
+  let parsed: unknown
+  try { parsed = JSON.parse(value) }
+  catch { return { ok: false, error: 'The page returned an invalid Browser result.' } }
+  if (!isJsonValue(parsed) || typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { ok: false, error: 'The page returned an invalid Browser result.' }
+  }
+  const ok = Reflect.get(parsed, 'ok')
+  const error = Reflect.get(parsed, 'error')
+  const data = Reflect.get(parsed, 'data')
+  if (ok === false && typeof error === 'string') return { ok: false, error }
+  if (ok === true && isJsonValue(data)) return { ok: true, data }
+  return { ok: false, error: 'The page returned an invalid Browser result.' }
+}
 
 interface NavigationEvent extends Event { readonly isMainFrame: boolean }
 interface LoadFailureEvent extends NavigationEvent {
@@ -108,6 +217,28 @@ export class ElectronWebViewImpl implements BrowserFrame {
     } else this.navigate('reload')
   }
 
+  /**
+   * Run one fixed DOM operation in the mounted Chromium page.
+   * @param action - operation applied to the current page.
+   * @param signal - caller cancellation signal.
+   * @returns the operation result, or an error when the page is unavailable or rejects the operation.
+   */
+  async control(action: BrowserAutomationAction, signal: AbortSignal): Promise<SidebarBrowserControlResult> {
+    const element = this.element
+    if (!this.ready || element === undefined || this.store.getSnapshot().address !== 'observed') {
+      return { ok: false, error: 'The Browser page is not ready.' }
+    }
+    signal.throwIfAborted()
+    try {
+      const result = await element.executeJavaScript(automationScript(action), true)
+      signal.throwIfAborted()
+      return parseAutomationResult(result)
+    } catch (error) {
+      signal.throwIfAborted()
+      return { ok: false, error: error instanceof Error ? error.message : 'The Browser operation failed.' }
+    }
+  }
+
   /** @returns after pending initialization and the owned guest have been released. */
   dispose(): Promise<void> {
     if (this.disposal !== undefined) return this.disposal
@@ -152,10 +283,6 @@ export class ElectronWebViewImpl implements BrowserFrame {
     const signal = AbortSignal.any([attachmentSignal, this.guestLifetime.signal])
     const element = this.presentation.createElement(reservation)
     this.element = element
-    const unsubscribeOpen = this.bridge.onOpenRequested(reservation.lease, (url) => {
-      if (this.element === element && !signal.aborted) this.options.openRequested(url)
-    })
-    signal.addEventListener('abort', unsubscribeOpen, { once: true })
     element.addEventListener('dom-ready', () => {
       this.ready = true
       this.observe(this.store.getSnapshot().address !== 'requested')

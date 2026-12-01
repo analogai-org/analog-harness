@@ -7,6 +7,7 @@ import type { BrowserPage, BrowserPageFactory } from './BrowserPage.ts'
 import { currentBrowserTarget, type BrowserTabState } from './BrowserPersistence.ts'
 import type { BrowserStore } from './store.ts'
 import { parseBrowserAddress, type BrowserAddressFailure, type BrowserTarget } from './url.ts'
+import type { SidebarBrowserControlAction, SidebarBrowserControlResult } from '@deepseek-ai/dsh-api-remotes/types'
 
 /** Live tab state; navigation comes from its provider and draft validation stays local. */
 export interface BrowserControllerState {
@@ -134,6 +135,27 @@ export class BrowserController implements HostObservable<BrowserControllerState>
   }
 
   /**
+   * Apply one Agent operation to this in-app page.
+   * @param action - Browser operation, excluding tab creation and listing.
+   * @param signal - caller cancellation signal.
+   * @returns the operation result; cancellation rejects when either signal aborts.
+   */
+  async control(action: Exclude<SidebarBrowserControlAction, { readonly kind: 'tabs' | 'open' }>,
+    signal: AbortSignal): Promise<SidebarBrowserControlResult> {
+    const activeSignal = AbortSignal.any([this.options.signal, signal])
+    activeSignal.throwIfAborted()
+    if (action.kind === 'navigate') {
+      const parsed = parseBrowserAddress(action.url, this.options.applicationOrigin)
+      if (!parsed.ok) return { ok: false, error: `Browser address rejected: ${parsed.reason}` }
+      this.command(() => { this.page.frame.loadUrl(parsed.target) })
+      return { ok: true, data: { url: parsed.target.url } }
+    }
+    const automation = this.page.automation
+    if (automation === undefined) return { ok: false, error: 'This Browser carrier cannot control page content.' }
+    return automation.control(action, activeSignal)
+  }
+
+  /**
    * Redirect future checkpoint writes to a replacement Session binding.
    * @param actions - replacement persistence writer.
    */
@@ -202,6 +224,9 @@ export interface BrowserInjected {
   reload(tabId: TabId): void
   /** @param tabId - owning tab. @param enabled - provider's optional sandbox control. */
   setSandbox(tabId: TabId, enabled: boolean): void
+  /** @param tabId - owning Browser tab. @param action - in-app page operation. @param signal - caller cancellation. */
+  control(tabId: TabId, action: Exclude<SidebarBrowserControlAction, { readonly kind: 'tabs' | 'open' }>,
+    signal: AbortSignal): Promise<SidebarBrowserControlResult>
 }
 
 /**
@@ -263,5 +288,11 @@ export function createBrowserControllers(actions: BoundActions<BrowserStore>, cr
     goForward: (id) => { controller(id)?.goForward() },
     reload: (id) => { controller(id)?.reload() },
     setSandbox: (id, enabled) => { controller(id)?.setSandbox(enabled) },
+    control(id, action, signal) {
+      const current = controller(id)
+      return current === undefined
+        ? Promise.resolve({ ok: false, error: 'The Browser tab is not mounted in this Session.' })
+        : current.control(action, signal)
+    },
   }
 }

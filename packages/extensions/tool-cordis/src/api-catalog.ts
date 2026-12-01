@@ -1958,15 +1958,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'selectModel\') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>',
-        description: 'Select one Session-local model after explicitly resuming the Session; save the default in the background.',
+        description: 'Save Chat\'s main model without activating or writing a Session; other deployments use Session-local selection.',
         parameters: [{ name: 'request', description: 'Session identity and requested model selection.' }],
-        returns: 'the normalized selection installed for the Session, without waiting for default persistence.',
+        returns: 'the committed Chat model or the normalized non-Chat Session selection.',
+      },
+      {
+        signature: '@Remote(\'selectChatModels\') selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue>',
+        description: 'Save Chat\'s route selections together.',
+        parameters: [{ name: 'request', description: 'Session identity, required tactical and strategist routes, and an optional operational route.' }],
+        returns: 'Chat\'s accepted route selections.',
       },
       {
         signature: '@Remote async initializeDefaultModel(): Promise<void>',
-        description: 'Select the first available account model after login when no provider API key is configured.',
+        description: 'Keep Chat model configuration unchanged; other deployments may initialize an account default after login.',
         parameters: [],
-        returns: 'after saving the first available model or retaining the existing default.',
+        returns: 'without a Harness model write for Chat, otherwise after default initialization or retention.',
       },
       {
         signature: '@Remote(\'modelCatalog\') modelCatalog(): Promise<ModelCatalog>',
@@ -4249,6 +4255,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'ns', description: 'Profile entry id.' }, { name: 'revision', description: 'The entry\'s new revision.' }],
   },
   {
+    name: 'sidebar-browser/control',
+    mode: 'waterfall',
+    signature: '\'sidebar-browser/control\'( this: Scoped<Agent>, request: SidebarBrowserControlRequest, next: () => Promise<SidebarBrowserControlResult>, ): Promise<SidebarBrowserControlResult>',
+    summary: 'Route one browser operation to the Client that owns the matching Session.',
+    description: 'Route one browser operation to the Client that owns the matching Session.',
+    parameters: [{ name: 'request', description: 'Session and Chromium operation.' }],
+  },
+  {
     name: 'skills/change',
     mode: 'emit',
     signature: '\'skills/change\'(): void',
@@ -4763,6 +4777,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ChangeResult',
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
+  },
+  {
+    name: 'ChatModelRoute',
+    declaration: 'export interface ChatModelRoute {\n    readonly provider: string;\n    readonly model: string;\n    readonly name: string;\n    readonly parameterSizeB?: number;\n}',
+  },
+  {
+    name: 'ChatModelRoutes',
+    declaration: 'export interface ChatModelRoutes {\n    readonly operational?: readonly ChatModelRoute[];\n    readonly tactical: readonly ChatModelRoute[];\n    readonly strategist: readonly ChatModelRoute[];\n    readonly selectedOperational?: ChatModelRoute | null;\n    readonly selectedTactical: ChatModelRoute | null;\n    readonly selectedStrategist: ChatModelRoute | null;\n    readonly currentTactical: ChatModelRoute | null;\n    readonly currentStrategist: ChatModelRoute | null;\n    readonly lastServedTactical?: ChatModelRoute | null;\n    readonly lastServedStrategist?: ChatModelRoute | null;\n    readonly autoCycleModels?: boolean;\n    readonly intelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\';\n    readonly autoIntelligence?: boolean;\n}',
+  },
+  {
+    name: 'ChatModelRouteSelection',
+    declaration: 'export interface ChatModelRouteSelection {\n    readonly operational?: ModelSelection | undefined;\n    readonly tactical: ModelSelection;\n    readonly strategist: ModelSelection;\n    readonly intelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\' | undefined;\n    readonly autoIntelligence?: boolean | undefined;\n}',
   },
   {
     name: 'ClientArtifactBaseline',
@@ -5886,7 +5912,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalog',
-    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly active?: ModelSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly chatMode?: boolean;\n    readonly active?: ModelSelection | null;\n    readonly chatRoutes?: ChatModelRoutes;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
   },
   {
     name: 'ModelCatalogFailure',
@@ -7005,6 +7031,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SessionSeedEventState = \'detached\' | \'shared-frozen\';',
   },
   {
+    name: 'SessionSelectChatModelsRequest',
+    declaration: 'export interface SessionSelectChatModelsRequest extends ChatModelRouteSelection {\n    readonly sessionId: SessionId;\n    readonly autoCycleModels?: boolean;\n}',
+  },
+  {
+    name: 'SessionSelectChatModelsValue',
+    declaration: 'export interface SessionSelectChatModelsValue {\n    readonly selected: ChatModelRouteSelection;\n}',
+  },
+  {
     name: 'SessionSelectModelRequest',
     declaration: 'export interface SessionSelectModelRequest extends ModelSelection {\n    readonly sessionId: SessionId;\n}',
   },
@@ -7199,6 +7233,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ShellSandboxInfo',
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
+  },
+  {
+    name: 'SidebarBrowserControlAction',
+    declaration: 'export type SidebarBrowserControlAction = {\n    readonly kind: \'tabs\';\n} | {\n    readonly kind: \'open\';\n    readonly url: string;\n} | {\n    readonly kind: \'navigate\';\n    readonly url: string;\n} | {\n    readonly kind: \'snapshot\';\n} | {\n    readonly kind: \'click\';\n    readonly index: number;\n} | {\n    readonly kind: \'type\';\n    readonly index: number;\n    readonly text: string;\n} | {\n    readonly kind: \'press-key\';\n    readonly key: \'Enter\' | \'Tab\' | \'Escape\' | \'ArrowUp\' | \'ArrowDown\' | \'ArrowLeft\' | \'ArrowRight\' | \'Backspace\' | \'Delete\' | \'Space\';\n} | {\n    readonly kind: \'scroll\';\n    readonly direction: \'up\' | \'down\';\n};',
+  },
+  {
+    name: 'SidebarBrowserControlRequest',
+    declaration: 'export interface SidebarBrowserControlRequest {\n    readonly agent: Agent;\n    readonly sessionId: SessionId;\n    readonly tabId?: SidebarBrowserTabId;\n    readonly action: SidebarBrowserControlAction;\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'SidebarBrowserControlResult',
+    declaration: 'export type SidebarBrowserControlResult = {\n    readonly ok: true;\n    readonly data: JsonValue;\n} | {\n    readonly ok: false;\n    readonly error: string;\n};',
+  },
+  {
+    name: 'SidebarBrowserTabId',
+    declaration: 'export type SidebarBrowserTabId = Branded<\'SidebarBrowserTabId\'>;',
   },
   {
     name: 'SignInAttemptId',

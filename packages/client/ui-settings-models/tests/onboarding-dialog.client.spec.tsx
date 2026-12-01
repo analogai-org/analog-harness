@@ -97,7 +97,7 @@ function harness(options: {
         return Promise.resolve(remoteOk(
           options.provider === false || options.providerActive === false
             ? []
-            : [{ id: 'deepseek-official', name: 'DeepSeek' }],
+            : [{ id: 'deepseek-official', name: 'Direct API' }],
         ))
       },
       listConfigurableProviders: () => Promise.resolve(remoteOk(
@@ -105,7 +105,7 @@ function harness(options: {
           ? []
           : [{
             provider: 'deepseek-official',
-            displayName: 'DeepSeek',
+            displayName: 'Direct API',
             settingsNs: options.providerSettingsNs ?? 'llm-deepseek',
             settingsPath: [],
           }],
