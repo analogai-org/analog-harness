@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-typert-generator",
   "description": "TypeScript project analyzer and model-driven Typert artifact generator",
-  "version": "0.3.39",
+  "version": "0.3.40",
   "publishConfig": {
     "access": "public"
   },
