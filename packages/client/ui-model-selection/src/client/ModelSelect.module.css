@@ -177,6 +177,58 @@
   gap: 16px;
 }
 
+.intelligenceDialogBody {
+  display: grid;
+  gap: 16px;
+}
+
+.intelligenceHint {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.intelligenceOptions {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.intelligenceOptions legend {
+  margin-bottom: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.intelligenceOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.intelligenceOptionSelected {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.intelligenceOption input {
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+}
+
 .chatField {
   display: grid;
   gap: 6px;
@@ -217,16 +269,10 @@
   line-height: 20px;
 }
 
-.chatOptionHint,
-.chatCursorStatus {
+.chatOptionHint {
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 18px;
-}
-
-.chatCursorStatus {
-  display: grid;
-  gap: 2px;
 }
 
 .settingsLink {
@@ -252,32 +298,40 @@
   cursor: default;
 }
 
-.intelligenceTriggerSelect {
+.intelligenceTrigger {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   flex: 0 0 auto;
-  height: 24px;
-  padding: 0 16px 0 4px;
+  height: 28px;
+  padding: 0 8px;
   border: none;
   border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
   cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%238e8e93' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 2px center;
 }
 
-.intelligenceTriggerSelect:focus-visible {
+.intelligenceTrigger:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.intelligenceTrigger:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
-.intelligenceTriggerSelect:disabled {
+.intelligenceTrigger:disabled {
   color: var(--dsw-alias-label-dimmed);
   cursor: default;
+}
+
+.intelligenceChevron {
+  color: var(--dsw-alias-label-caption);
+  flex: 0 0 auto;
 }
 
 .status,

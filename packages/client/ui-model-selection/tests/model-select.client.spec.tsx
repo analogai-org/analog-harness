@@ -903,8 +903,12 @@ it('restores the account model name after login without changing the saved route
   expect(directory.getSnapshot().current).toEqual(selected)
 })
 
-it('shows both Chat routes in a dialog and saves the two choices together', async () => {
+it('edits Chat model routes and agent intelligence in separate dialogs', async () => {
   const chatRoutes = {
+    operational: [
+      { provider: 'gemini-provider', model: 'gemini-2.5-flash', name: 'gemini-2.5-flash', parameterSizeB: 70 },
+      { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
+    ],
     tactical: [
       { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
       { provider: 'gemini-provider', model: 'gemini-2.5-flash', name: 'gemini-2.5-flash', parameterSizeB: 70 },
@@ -913,10 +917,14 @@ it('shows both Chat routes in a dialog and saves the two choices together', asyn
       { provider: 'gemini-provider', model: 'gemini-2.5-pro', name: 'gemini-2.5-pro', parameterSizeB: 500 },
       { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview', name: 'gemini-3.1-pro-preview', parameterSizeB: 500 },
     ],
+    selectedOperational: { provider: 'gemini-provider', model: 'gemini-2.5-flash', name: 'gemini-2.5-flash', parameterSizeB: 70 },
     selectedTactical: { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
     selectedStrategist: { provider: 'gemini-provider', model: 'gemini-2.5-pro', name: 'gemini-2.5-pro', parameterSizeB: 500 },
     currentTactical: null,
     currentStrategist: null,
+    intelligenceLevel: 'smartest',
+    autoCycleModels: true,
+    autoIntelligence: true,
   } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
   const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
   const selectChatRoutes = vi.fn(async (_routes: ChatModelRouteSelection) => ({ ok: true as const, value: undefined }))
@@ -933,38 +941,46 @@ it('shows both Chat routes in a dialog and saves the two choices together', asyn
   const trigger = screen.getByRole('button', { name: /选择 Chat 模型/ })
   expect(trigger.textContent).toContain('gemini-3-flash-preview/gemini-2.5-pro')
   expect(trigger.getAttribute('aria-label')).toContain('最智能')
-  const intelligence = screen.getByRole<HTMLSelectElement>('combobox', { name: '智能等级' })
-  expect(Array.from(intelligence.options, option => [option.value, option.text])).toEqual([
-    ['low', '最快'], ['medium', '均衡'], ['high', '最智能'], ['custom', '自定义'],
-  ])
-  fireEvent.click(intelligence)
-  expect(screen.queryByRole('dialog')).toBeNull()
-  fireEvent.change(intelligence, { target: { value: 'medium' } })
-  expect(selectChatRoutes).toHaveBeenCalledWith({
-    tactical: chatRoutes.selectedTactical,
-    strategist: chatRoutes.selectedStrategist,
-  }, true, 'medium', true)
   expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
   fireEvent.click(trigger)
 
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.queryByRole('menu')).toBeNull()
+  const operational = screen.getByRole('combobox', { name: '操作模型' }) as HTMLSelectElement
   const tactical = screen.getByRole('combobox', { name: '战术模型' }) as HTMLSelectElement
   const strategist = screen.getByRole('combobox', { name: '战略模型' }) as HTMLSelectElement
+  expect(Array.from(operational.options).map(option => option.textContent)).toEqual(['gemini-2.5-flash', 'gemini-3-flash-preview'])
   expect(Array.from(tactical.options).map(option => option.textContent)).toEqual(['gemini-3-flash-preview', 'gemini-2.5-flash'])
   expect(Array.from(strategist.options).map(option => option.textContent)).toEqual(['gemini-2.5-pro', 'gemini-3.1-pro-preview'])
   fireEvent.change(tactical, { target: { value: 'gemini-provider\u0000gemini-2.5-flash' } })
   fireEvent.change(strategist, { target: { value: 'gemini-provider\u0000gemini-3.1-pro-preview' } })
   const autoCycle = screen.getByRole('switch', { name: '自动轮换模型' })
   expect(autoCycle.getAttribute('aria-checked')).toBe('true')
-  fireEvent.click(autoCycle)
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
   await waitFor(() => {
     expect(selectChatRoutes).toHaveBeenCalledWith({
+      operational: chatRoutes.selectedOperational,
       tactical: { provider: 'gemini-provider', model: 'gemini-2.5-flash' },
       strategist: { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview' },
-    }, false, 'high', true)
+    }, true, 'smartest', true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: '智能等级: 最智能' }))
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: '均衡' }))
+  const autoIntelligence = screen.getByRole('switch', { name: '自动调整智能等级' })
+  expect(autoIntelligence.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(autoIntelligence)
+  fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+  await waitFor(() => {
+    expect(selectChatRoutes).toHaveBeenLastCalledWith({
+      operational: chatRoutes.selectedOperational,
+      tactical: chatRoutes.selectedTactical,
+      strategist: chatRoutes.selectedStrategist,
+    }, true, 'balanced', false)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
@@ -982,7 +998,7 @@ it('strips provider prefixes from Chat model labels', () => {
   render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} selectChatRoutes={vi.fn()} t={t} />)
 
   expect(screen.getByRole('button', { name: /选择 Chat 模型/ }).textContent).toContain('llama-3.1-8b-instruct/mixtral-8x22b-instruct-v0.1')
-  expect(screen.getByRole('button', { name: /选择 Chat 模型.*最智能/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /智能等级.*最快/ })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /选择 Chat 模型/ }))
   expect(Array.from((screen.getByRole('combobox', { name: '战术模型' }) as HTMLSelectElement).options).map(option => option.textContent))
     .toEqual(['llama-3.1-8b-instruct'])

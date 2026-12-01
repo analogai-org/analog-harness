@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.37/model-routing-intelligence/guide.md
+/:
+  en: 3d1d2f8bb6492f72
+  zh: fa54deeb1f1e0241
+/model-routing-profiles-use-new-names-and-ranges:
+  en: d00008c3aa229cc3
+  zh: 4c291112fe77e117
+/model-routing-profiles-use-new-names-and-ranges/change:
+  en: 9f99e97596360ca4
+  zh: 156352df4f2619f3
+/model-routing-profiles-use-new-names-and-ranges/migration:
+  en: 2bed9b90e8f2939f
+  zh: 4fda27931df0ae88

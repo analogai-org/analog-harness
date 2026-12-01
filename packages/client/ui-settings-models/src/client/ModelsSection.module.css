@@ -241,14 +241,6 @@
   border-radius: var(--dsw-radius-xl);
 }
 
-.thresholdRow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.thresholdRow span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-
 .routingToggleRow {
   display: flex;
   align-items: center;
@@ -362,6 +354,24 @@
   background: var(--dsw-alias-border-l2);
 }
 
+.thresholdRangeControl { min-width: 0; }
+
+.dualSliderLabels {
+  position: relative;
+  height: 18px;
+  margin: 0 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.dualSliderLabels span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
 .modelListHeader {
   display: flex;
   align-items: center;
@@ -428,7 +438,6 @@
 .currentBadge { color: var(--dsw-alias-state-business-primary); font-size: 12px; font-weight: 600; }
 
 @media (max-width: 620px) {
-  .thresholdRow { grid-template-columns: 1fr; }
   .thresholdControl { grid-template-columns: 1fr; gap: 2px; }
   .modelRow { flex-direction: column; }
   .modelRowActions { width: 100%; }

@@ -201,9 +201,9 @@ export class SessionCommandController {
   }
 
   /**
-   * Save Chat's tactical and strategist routes as one user action.
-   * @param request - Session identity and both concrete Chat model routes.
-   * @returns the two routes accepted by Chat.
+   * Save Chat's model routes and routing preferences as one user action.
+   * @param request - Session identity, required tactical and strategist routes, and an optional operational route.
+   * @returns the route selections accepted by Chat.
    */
   async selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue> {
     const catalog = await buildModelCatalog(this.ctx)
@@ -215,6 +215,7 @@ export class SessionCommandController {
     }
     try {
       const routes: ChatModelRouteSelection = {
+        operational: request.operational,
         tactical: request.tactical,
         strategist: request.strategist,
         intelligenceLevel: request.intelligenceLevel,
@@ -226,7 +227,13 @@ export class SessionCommandController {
         request.intelligenceLevel,
         request.autoIntelligence,
       )
-      return { selected: { tactical: request.tactical, strategist: request.strategist } }
+      return {
+        selected: {
+          ...(request.operational === undefined ? {} : { operational: request.operational }),
+          tactical: request.tactical,
+          strategist: request.strategist,
+        },
+      }
     } catch (error) {
       throw new RemoteError('session/model-unavailable', error instanceof Error ? error.message : String(error), { provider: 'chat-routing', model: 'routes' })
     }

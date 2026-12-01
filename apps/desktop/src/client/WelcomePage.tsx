@@ -40,13 +40,16 @@ const CHAT_BASE_URL = 'http://localhost:8071'
 
 const PRESET_MODELS: Record<string, Array<{ id: string; name?: string }>> = {
   openai_oauth: [
-    { id: 'gpt-6-astra', name: 'GPT-6 Astra (Astra)' },
-    { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol (Sol)' },
+    { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+    { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra' },
     { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra (Terra)' },
-    { id: 'gpt-6-luna', name: 'GPT-6 Luna (Luna)' },
+    { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol' },
+    { id: 'gpt-6-astra', name: 'GPT-6 Astra (Astra)' },
     { id: 'gpt-6-sol', name: 'GPT-6 Sol' },
+    { id: 'gpt-6-luna', name: 'GPT-6 Luna (Luna)' },
+    { id: 'gpt-5.6-sol', name: 'GPT-5.6 Sol' },
+    { id: 'gpt-5.6-terra', name: 'GPT-5.6 Terra' },
     { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna' },
-    { id: 'gpt-5.3-codex-spark', name: 'GPT-5.3 Codex Spark (Spark)' },
   ],
   anthropic_oauth: [
     { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet' },

@@ -23,6 +23,6 @@ export interface ModelSelectInjected {
    * @returns the Host outcome, or undefined when this Session cannot select a model.
    */
   select: (selection: ModelSelection) => Promise<RemoteResult<void> | undefined>
-  /** Save both Chat routing roles and the cycling preference together when this is a Chat-backed catalog. */
+  /** Save Chat model routes and routing preferences together for a Chat-backed catalog. */
   selectChatRoutes?: (routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean) => Promise<RemoteResult<void> | undefined>
 }

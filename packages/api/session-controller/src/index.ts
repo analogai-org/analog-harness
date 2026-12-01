@@ -294,8 +294,8 @@ export class SessionController extends TypertRemoteService {
   }
 
   /**
-   * Save Chat's tactical and strategist routes together.
-   * @param request - Session identity and both concrete Chat route selections.
+   * Save Chat's route selections together.
+   * @param request - Session identity, required tactical and strategist routes, and an optional operational route.
    * @returns Chat's accepted route selections.
    */
   @Remote('selectChatModels')

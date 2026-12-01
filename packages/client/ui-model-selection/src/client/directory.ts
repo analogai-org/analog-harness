@@ -24,7 +24,7 @@ export interface ModelDirectoryState {
   routable: boolean | null
   /** Successfully loaded provider groups (last good load). */
   groups: readonly ModelProviderGroup[]
-  /** Chat's two independently selected runtime routes, when this is a Chat catalog. */
+  /** Chat's independently selected operational, tactical, and strategist runtime routes. */
   chatRoutes?: NonNullable<import('@deepseek-ai/dsh-api-session-controller/types').ModelCatalog['chatRoutes']>
   /** Whether the current catalog belongs to Chat and must not use the provider menu. */
   chatMode: boolean
@@ -133,11 +133,11 @@ export class ModelDirectory {
   }
 
   /**
-   * Save both Chat route selections through one Host request.
-   * @param routes - concrete tactical and strategist selections.
+   * Save Chat route selections through one Host request.
+   * @param routes - required tactical and strategist selections and an optional operational selection.
    * @param autoCycleModels - whether routes cycle after retryable provider errors.
    * @param intelligenceLevel - model-size profile used when automatic adjustment is off.
-   * @param autoIntelligence - whether requests try the profiles from Smartest to Fastest.
+   * @param autoIntelligence - whether requests try profiles from Fastest to Smartest after retryable errors.
    * @returns the Host result.
    */
   async selectChatRoutes(routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean): Promise<RemoteResult<void>> {

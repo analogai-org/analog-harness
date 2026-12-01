@@ -117,6 +117,8 @@ interface ModelItem {
   max_tokens?: number | null
   max_output_tokens?: number | null
   parameter_size_b?: number | null
+  parameter_size_min_b?: number | null
+  parameter_size_max_b?: number | null
   parameter_size_source?: 'provider_reported' | 'catalog_verified' | 'comparative_estimate' | 'unknown' | string
   access_tier?: 'free' | 'paid' | 'unknown' | string
   routing_eligible?: boolean
@@ -132,7 +134,7 @@ interface ModelRoutingPolicy {
   maximum_operational_size_b: number
   maximum_tactical_size_b: number
   maximum_strategist_size_b: number
-  intelligence_level: 'low' | 'medium' | 'high' | 'custom'
+  intelligence_level: 'fastest' | 'balanced' | 'smartest' | 'custom'
   auto_intelligence: boolean
   minimum_fast_size_b?: number
   reasoning_boundary_size_b?: number
@@ -194,6 +196,10 @@ function OpenAIIcon({ style }: { style?: React.CSSProperties }) {
   )
 }
 
+function formatParameterSize(value: number): string {
+  return value >= 1000 ? `${Number((value / 1000).toFixed(1))}T` : `${value}B`
+}
+
 function AnthropicIcon({ style }: { style?: React.CSSProperties }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={style}>
@@ -230,7 +236,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   const [presets, setPresets] = useState<ProviderPreset[]>(DEFAULT_PRESETS)
   const [models, setModels] = useState<ModelItem[]>([])
   const [routingStatus, setRoutingStatus] = useState<RoutingStatus>({ fast: null, reasoning: null, operational: null })
-  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 0, minimum_tactical_size_b: 7, minimum_strategist_size_b: 30, maximum_operational_size_b: 30, maximum_tactical_size_b: 70, maximum_strategist_size_b: 100, intelligence_level: 'low', auto_intelligence: false, auto_cycle_models: true })
+  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 20, minimum_tactical_size_b: 200, minimum_strategist_size_b: 200, maximum_operational_size_b: 200, maximum_tactical_size_b: 1000, maximum_strategist_size_b: 1000, intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true })
   const [loading, setLoading] = useState<boolean>(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -317,23 +323,23 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       const policyRes = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`)
       if (policyRes.ok) {
         const policy = await policyRes.json() as Partial<ModelRoutingPolicy>
-        const minimumOperational = typeof policy.minimum_operational_size_b === 'number' ? policy.minimum_operational_size_b : 0
+        const minimumOperational = typeof policy.minimum_operational_size_b === 'number' ? policy.minimum_operational_size_b : 20
         const minimumTactical = typeof policy.minimum_tactical_size_b === 'number'
           ? policy.minimum_tactical_size_b
-          : typeof policy.minimum_fast_size_b === 'number' ? policy.minimum_fast_size_b : 7
+          : typeof policy.minimum_fast_size_b === 'number' ? policy.minimum_fast_size_b : 200
         const minimumStrategist = typeof policy.minimum_strategist_size_b === 'number'
           ? policy.minimum_strategist_size_b
-          : typeof policy.reasoning_boundary_size_b === 'number' ? policy.reasoning_boundary_size_b : 120
+          : typeof policy.reasoning_boundary_size_b === 'number' ? policy.reasoning_boundary_size_b : 200
         if (minimumOperational >= 0 && minimumTactical >= 0 && minimumStrategist >= 0) {
           setRoutingPolicy({
             minimum_operational_size_b: minimumOperational,
             minimum_tactical_size_b: minimumTactical,
             minimum_strategist_size_b: minimumStrategist,
             maximum_operational_size_b: typeof policy.maximum_operational_size_b === 'number' ? policy.maximum_operational_size_b : 200,
-            maximum_tactical_size_b: typeof policy.maximum_tactical_size_b === 'number' ? policy.maximum_tactical_size_b : 550,
-            maximum_strategist_size_b: typeof policy.maximum_strategist_size_b === 'number' ? policy.maximum_strategist_size_b : 10000,
-            intelligence_level: policy.intelligence_level === 'low' || policy.intelligence_level === 'medium' || policy.intelligence_level === 'high' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'low',
-            auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : false,
+            maximum_tactical_size_b: typeof policy.maximum_tactical_size_b === 'number' ? policy.maximum_tactical_size_b : 1000,
+            maximum_strategist_size_b: typeof policy.maximum_strategist_size_b === 'number' ? policy.maximum_strategist_size_b : 1000,
+            intelligence_level: policy.intelligence_level === 'fastest' || policy.intelligence_level === 'balanced' || policy.intelligence_level === 'smartest' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'fastest',
+            auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : true,
             auto_cycle_models: typeof policy.auto_cycle_models === 'boolean' ? policy.auto_cycle_models : true,
           })
         }
@@ -685,7 +691,14 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     if (Math.min(next.minimum_operational_size_b, next.minimum_tactical_size_b, next.minimum_strategist_size_b) < 0
       || next.minimum_operational_size_b > next.maximum_operational_size_b
       || next.minimum_tactical_size_b > next.maximum_tactical_size_b
-      || next.minimum_strategist_size_b > next.maximum_strategist_size_b) return
+      || next.minimum_strategist_size_b > next.maximum_strategist_size_b
+      || next.minimum_operational_size_b > next.minimum_tactical_size_b
+      || next.minimum_tactical_size_b > next.minimum_strategist_size_b
+      || next.maximum_operational_size_b > next.maximum_tactical_size_b
+      || next.maximum_tactical_size_b > next.maximum_strategist_size_b) {
+      setErrorMsg(t('modelsRangeMustBeMonotonic'))
+      return
+    }
     setRoutingPolicy(next)
     const response = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
@@ -702,13 +715,15 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     models.some(model => {
       const size = model.parameter_size_b
       if (model.routing_eligible === false || typeof size !== 'number') return false
-      const roleRanges = [
-        ['strategist', policy.minimum_strategist_size_b, policy.maximum_strategist_size_b],
-        ['tactical', policy.minimum_tactical_size_b, policy.maximum_tactical_size_b],
-        ['operational', policy.minimum_operational_size_b, policy.maximum_operational_size_b],
-      ] as const
-      const assignedRole = roleRanges.find(([, minimum, maximum]) => minimum <= size && size <= maximum)?.[0]
-      return assignedRole === role
+      const modelMinimum = model.parameter_size_min_b ?? size
+      const modelMaximum = model.parameter_size_min_b != null && model.parameter_size_max_b == null
+        ? Number.POSITIVE_INFINITY
+        : model.parameter_size_max_b ?? size
+      const minimum = role === 'operational' ? policy.minimum_operational_size_b
+        : role === 'tactical' ? policy.minimum_tactical_size_b : policy.minimum_strategist_size_b
+      const maximum = role === 'operational' ? policy.maximum_operational_size_b
+        : role === 'tactical' ? policy.maximum_tactical_size_b : policy.maximum_strategist_size_b
+      return modelMinimum <= maximum && modelMaximum >= minimum
     })
 
   const changeRange = (role: 'operational' | 'tactical' | 'strategist', bound: 'minimum' | 'maximum', value: number) => {
@@ -717,8 +732,19 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     const next = { ...routingPolicy, intelligence_level: 'custom' as const, [bound === 'minimum' ? minimumKey : maximumKey]: value }
     const minimum = Number(next[minimumKey])
     const maximum = Number(next[maximumKey])
-    if (minimum > maximum || !rangeHasModel(role, next)) {
-      setErrorMsg(`The ${role} range must contain at least one cataloged chat model.`)
+    if (minimum > maximum) {
+      setErrorMsg(t('modelsRangeInvalid'))
+      return
+    }
+    if (next.minimum_operational_size_b > next.minimum_tactical_size_b
+      || next.minimum_tactical_size_b > next.minimum_strategist_size_b
+      || next.maximum_operational_size_b > next.maximum_tactical_size_b
+      || next.maximum_tactical_size_b > next.maximum_strategist_size_b) {
+      setErrorMsg(t('modelsRangeMustBeMonotonic'))
+      return
+    }
+    if (!rangeHasModel(role, next)) {
+      setErrorMsg(t('modelsRangeMustIncludeModel'))
       return
     }
     void updateRoutingPolicy(next)
@@ -730,17 +756,18 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       return
     }
     const ranges = {
-      low: { minimum_operational_size_b: 0, maximum_operational_size_b: 30, minimum_tactical_size_b: 7, maximum_tactical_size_b: 70, minimum_strategist_size_b: 30, maximum_strategist_size_b: 100 },
-      medium: { minimum_operational_size_b: 0, maximum_operational_size_b: 70, minimum_tactical_size_b: 7, maximum_tactical_size_b: 200, minimum_strategist_size_b: 30, maximum_strategist_size_b: 500 },
-      high: { minimum_operational_size_b: 0, maximum_operational_size_b: 200, minimum_tactical_size_b: 7, maximum_tactical_size_b: 550, minimum_strategist_size_b: 70, maximum_strategist_size_b: 10000 },
+      fastest: { minimum_operational_size_b: 20, maximum_operational_size_b: 200, minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000, minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000 },
+      balanced: { minimum_operational_size_b: 20, maximum_operational_size_b: 200, minimum_tactical_size_b: 1500, maximum_tactical_size_b: 2500, minimum_strategist_size_b: 3000, maximum_strategist_size_b: 5000 },
+      smartest: { minimum_operational_size_b: 20, maximum_operational_size_b: 200, minimum_tactical_size_b: 6000, maximum_tactical_size_b: 10000, minimum_strategist_size_b: 6000, maximum_strategist_size_b: 10000 },
     }[level]
     void updateRoutingPolicy({ ...routingPolicy, ...ranges, intelligence_level: level })
   }
 
   const getModelRoles = (model: ModelItem): readonly string[] => model.roles ?? []
-  const operationalModels = models.filter(m => getModelRoles(m).includes('operational'))
-  const reasoningModels = models.filter(m => getModelRoles(m).includes('reasoning'))
-  const fastModels = models.filter(m => getModelRoles(m).includes('fast'))
+  const byParameterSize = (left: ModelItem, right: ModelItem) => (left.parameter_size_b ?? Number.POSITIVE_INFINITY) - (right.parameter_size_b ?? Number.POSITIVE_INFINITY)
+  const operationalModels = models.filter(m => getModelRoles(m).includes('operational')).sort(byParameterSize)
+  const reasoningModels = models.filter(m => getModelRoles(m).includes('reasoning')).sort(byParameterSize)
+  const fastModels = models.filter(m => getModelRoles(m).includes('fast')).sort(byParameterSize)
   const excludedModels = models.filter(m => m.routing_eligible === false || getModelRoles(m).length === 0)
   const getProviderName = (provId?: string) => {
     if (!provId) return 'None'
@@ -757,8 +784,14 @@ export function ModelsSection(_props?: ModelsSectionProps) {
         const current = routingStatus.fast?.id === model.id || routingStatus.reasoning?.id === model.id
         const estimated = model.parameter_size_source === 'comparative_estimate'
         const count = model.parameter_size_b
+        const minimum = model.parameter_size_min_b
+        const maximum = model.parameter_size_max_b
         const size = count == null ? t('modelsSizeUnknown')
-          : `${estimated ? '~' : ''}${count >= 1000 ? `${count / 1000}T` : `${count}B`}`
+          : estimated && minimum != null && maximum != null && minimum !== maximum
+            ? `~${formatParameterSize(minimum)}–${formatParameterSize(maximum)}`
+            : estimated && minimum != null && maximum == null
+              ? `~${formatParameterSize(minimum)}+`
+              : `${estimated ? '~' : ''}${formatParameterSize(count)}`
         return (
           <div className={`${styles.modelRow} ${current ? styles.currentModelRow : ''}`} key={model.id}>
             <div className={styles.modelInfo}>
@@ -888,9 +921,9 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               <span className={styles.sectionSubtitle}>{t('modelsIntelligenceHint')}</span>
             </div>
             <select className={styles.intelligenceSelect} aria-label={t('modelsIntelligence')} value={routingPolicy.intelligence_level} onChange={event => applyIntelligenceLevel(event.target.value as ModelRoutingPolicy['intelligence_level'])}>
-              <option value="low">{t('modelsLow')}</option>
-              <option value="medium">{t('modelsMedium')}</option>
-              <option value="high">{t('modelsHigh')}</option>
+              <option value="fastest">{t('modelsFastest')}</option>
+              <option value="balanced">{t('modelsBalanced')}</option>
+              <option value="smartest">{t('modelsSmartest')}</option>
               <option value="custom">{t('modelsCustom')}</option>
             </select>
           </div>
@@ -900,11 +933,6 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               <span className={styles.sectionSubtitle}>{t('modelsAutoIntelligenceHint')}</span>
             </div>
             <Switch checked={routingPolicy.auto_intelligence} label={t('modelsAutoIntelligence')} onChange={auto_intelligence => { void updateRoutingPolicy({ ...routingPolicy, auto_intelligence }) }} />
-          </div>
-          <div className={styles.thresholdRow}>
-            <span>{t('modelsOperationalMinimum')}: {routingPolicy.minimum_operational_size_b}–{routingPolicy.maximum_operational_size_b}B</span>
-            <span>{t('modelsTacticalMinimum')}: {routingPolicy.minimum_tactical_size_b}–{routingPolicy.maximum_tactical_size_b}B</span>
-            <span>{t('modelsStrategistMinimum')}: {routingPolicy.minimum_strategist_size_b}–{routingPolicy.maximum_strategist_size_b}B</span>
           </div>
           <div className={styles.routingToggleRow}>
             <div>
@@ -920,23 +948,41 @@ export function ModelsSection(_props?: ModelsSectionProps) {
           <div className={styles.thresholdSliders}>
             <label className={styles.thresholdControl}>
               <span>{t('modelsOperationalMinimum')}</span>
-              <div className={styles.dualSlider}>
-                <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.minimum_operational_size_b} onChange={event => changeRange('operational', 'minimum', Number(event.target.value))} />
-                <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.maximum_operational_size_b} onChange={event => changeRange('operational', 'maximum', Number(event.target.value))} />
+              <div className={styles.thresholdRangeControl}>
+                <div className={styles.dualSlider}>
+                  <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="1000" step="1" value={routingPolicy.minimum_operational_size_b} onChange={event => changeRange('operational', 'minimum', Number(event.target.value))} />
+                  <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="1000" step="1" value={routingPolicy.maximum_operational_size_b} onChange={event => changeRange('operational', 'maximum', Number(event.target.value))} />
+                </div>
+                <div className={styles.dualSliderLabels}>
+                  <span style={{ left: `${routingPolicy.minimum_operational_size_b / 1000 * 100}%` }}>{t('modelsMinimum')} {formatParameterSize(routingPolicy.minimum_operational_size_b)}</span>
+                  <span style={{ left: `${routingPolicy.maximum_operational_size_b / 1000 * 100}%` }}>{t('modelsMaximum')} {formatParameterSize(routingPolicy.maximum_operational_size_b)}</span>
+                </div>
               </div>
             </label>
             <label className={styles.thresholdControl}>
               <span>{t('modelsTacticalMinimum')}</span>
-              <div className={styles.dualSlider}>
-                <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.minimum_tactical_size_b} onChange={event => changeRange('tactical', 'minimum', Number(event.target.value))} />
-                <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="2000" step="1" value={routingPolicy.maximum_tactical_size_b} onChange={event => changeRange('tactical', 'maximum', Number(event.target.value))} />
+              <div className={styles.thresholdRangeControl}>
+                <div className={styles.dualSlider}>
+                  <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="5000" step="1" value={routingPolicy.minimum_tactical_size_b} onChange={event => changeRange('tactical', 'minimum', Number(event.target.value))} />
+                  <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="5000" step="1" value={routingPolicy.maximum_tactical_size_b} onChange={event => changeRange('tactical', 'maximum', Number(event.target.value))} />
+                </div>
+                <div className={styles.dualSliderLabels}>
+                  <span style={{ left: `${routingPolicy.minimum_tactical_size_b / 5000 * 100}%` }}>{t('modelsMinimum')} {formatParameterSize(routingPolicy.minimum_tactical_size_b)}</span>
+                  <span style={{ left: `${routingPolicy.maximum_tactical_size_b / 5000 * 100}%` }}>{t('modelsMaximum')} {formatParameterSize(routingPolicy.maximum_tactical_size_b)}</span>
+                </div>
               </div>
             </label>
             <label className={styles.thresholdControl}>
               <span>{t('modelsStrategistMinimum')}</span>
-              <div className={styles.dualSlider}>
-                <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.minimum_strategist_size_b} onChange={event => changeRange('strategist', 'minimum', Number(event.target.value))} />
-                <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.maximum_strategist_size_b} onChange={event => changeRange('strategist', 'maximum', Number(event.target.value))} />
+              <div className={styles.thresholdRangeControl}>
+                <div className={styles.dualSlider}>
+                  <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.minimum_strategist_size_b} onChange={event => changeRange('strategist', 'minimum', Number(event.target.value))} />
+                  <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.maximum_strategist_size_b} onChange={event => changeRange('strategist', 'maximum', Number(event.target.value))} />
+                </div>
+                <div className={styles.dualSliderLabels}>
+                  <span style={{ left: `${routingPolicy.minimum_strategist_size_b / 10000 * 100}%` }}>{t('modelsMinimum')} {formatParameterSize(routingPolicy.minimum_strategist_size_b)}</span>
+                  <span style={{ left: `${routingPolicy.maximum_strategist_size_b / 10000 * 100}%` }}>{t('modelsMaximum')} {formatParameterSize(routingPolicy.maximum_strategist_size_b)}</span>
+                </div>
               </div>
             </label>
           </div>

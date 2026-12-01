@@ -10,13 +10,14 @@ interface ChatModel {
   parameterSizeB?: number
 }
 
-/** Synthetic provider id used by the composer for the two Chat routing choices. */
+/** Synthetic provider id used by the composer for Chat routing choices. */
 export const CHAT_ROUTING_PROVIDER = 'chat-routing'
 
 /** Harness adapter that forwards model requests to the local Chat service. */
 const CHAT_TRANSPORT_PROVIDER = 'deepseek-official'
 
 const CHAT_ROUTING_MODEL_TYPES = {
+  operational: 'operational',
   tactical: 'fast',
   strategist: 'reasoning',
 } as const
@@ -30,24 +31,24 @@ interface ChatModels {
   active: ModelSelection
   /** The concrete provider/model route used by the Agent runtime. */
   activeRoute: ModelSelection
-  routes: Partial<Record<'fast' | 'reasoning', ModelSelection>>
+  routes: Partial<Record<'operational' | 'fast' | 'reasoning', ModelSelection>>
   chatRoutes: ChatModelRoutes
   autoCycleModels: boolean
-  intelligenceLevel: 'low' | 'medium' | 'high' | 'custom'
+  intelligenceLevel: 'fastest' | 'balanced' | 'smartest' | 'custom'
   autoIntelligence: boolean
 }
 
-function routingSelection(type: 'fast' | 'reasoning'): ModelSelection {
-  return { provider: CHAT_ROUTING_PROVIDER, model: type === 'fast' ? 'tactical' : 'strategist' }
+function routingSelection(type: 'operational' | 'fast' | 'reasoning'): ModelSelection {
+  return { provider: CHAT_ROUTING_PROVIDER, model: type === 'fast' ? 'tactical' : type === 'reasoning' ? 'strategist' : 'operational' }
 }
 
-function routingType(selection: ModelSelection): 'fast' | 'reasoning' | undefined {
+function routingType(selection: ModelSelection): 'operational' | 'fast' | 'reasoning' | undefined {
   if (selection.provider !== CHAT_ROUTING_PROVIDER) return undefined
   return CHAT_ROUTING_MODEL_TYPES[selection.model as ChatRoutingModel]
 }
 
-function chatRoleOf(type: ChatModel['type']): 'fast' | 'reasoning' {
-  return type === 'reasoning' ? 'reasoning' : 'fast'
+function chatRoleOf(type: ChatModel['type']): 'operational' | 'fast' | 'reasoning' {
+  return type
 }
 
 function transportSelection(model: ChatModel): ModelSelection {
@@ -66,7 +67,7 @@ function routeView(model: ChatModel): ChatModelRoute {
   }
 }
 
-function selectedRoute(models: ChatModel[], role: 'fast' | 'reasoning', value: unknown): ChatModel | null {
+function selectedRoute(models: ChatModel[], role: 'operational' | 'fast' | 'reasoning', value: unknown): ChatModel | null {
   if (value === null || typeof value !== 'object') return null
   const name = 'name' in value && typeof value.name === 'string' ? value.name : undefined
   const providerId = 'provider_id' in value && typeof value.provider_id === 'string' ? value.provider_id : undefined
@@ -127,9 +128,11 @@ export async function readChatModels(): Promise<ChatModels | null> {
       const selectedRoutesBody: unknown = await routesResponse.json()
       if (selectedRoutesBody === null || typeof selectedRoutesBody !== 'object') throw new Error('Invalid Chat selected models')
       const configuredRoutes = {
+        operational: 'operational' in selectedRoutesBody ? selectedRoutesBody.operational : null,
         tactical: 'tactical' in selectedRoutesBody ? selectedRoutesBody.tactical : null,
         strategist: 'strategist' in selectedRoutesBody ? selectedRoutesBody.strategist : null,
       }
+      const selectedOperational = selectedRoute(models, 'operational', configuredRoutes.operational)
       const selectedTactical = selectedRoute(models, 'fast', configuredRoutes.tactical)
       const selectedStrategist = selectedRoute(models, 'reasoning', configuredRoutes.strategist)
       if (selectedTactical === null || selectedStrategist === null) throw new Error('Chat selected models are incomplete')
@@ -140,10 +143,10 @@ export async function readChatModels(): Promise<ChatModels | null> {
       const autoCycleModels = 'auto_cycle_models' in routingBody && typeof routingBody.auto_cycle_models === 'boolean'
         ? routingBody.auto_cycle_models
         : true
-      const intelligenceLevel = 'intelligence_level' in routingBody && (routingBody.intelligence_level === 'low' || routingBody.intelligence_level === 'medium' || routingBody.intelligence_level === 'high' || routingBody.intelligence_level === 'custom')
-        ? routingBody.intelligence_level : 'low'
+      const intelligenceLevel = 'intelligence_level' in routingBody && (routingBody.intelligence_level === 'fastest' || routingBody.intelligence_level === 'balanced' || routingBody.intelligence_level === 'smartest' || routingBody.intelligence_level === 'custom')
+        ? routingBody.intelligence_level : 'fastest'
       const autoIntelligence = 'auto_intelligence' in routingBody && typeof routingBody.auto_intelligence === 'boolean'
-        ? routingBody.auto_intelligence : false
+        ? routingBody.auto_intelligence : true
       const currentTactical = selectedRoute(models, 'fast', 'fast' in routingBody ? routingBody.fast : null)
       const currentStrategist = selectedRoute(models, 'reasoning', 'reasoning' in routingBody ? routingBody.reasoning : null)
       const lastServedTactical = selectedRoute(
@@ -158,12 +161,14 @@ export async function readChatModels(): Promise<ChatModels | null> {
         'reasoning' in routingBody && routingBody.reasoning !== null && typeof routingBody.reasoning === 'object' && 'last_served' in routingBody.reasoning
           ? routingBody.reasoning.last_served : null,
       )
-      const routes: Partial<Record<'fast' | 'reasoning', ModelSelection>> = {}
-      for (const type of ['fast', 'reasoning'] as const) {
-        const route = type === 'fast' ? selectedTactical : selectedStrategist
+      const routes: Partial<Record<'operational' | 'fast' | 'reasoning', ModelSelection>> = {}
+      for (const type of ['operational', 'fast', 'reasoning'] as const) {
+        const route = type === 'operational' ? selectedOperational : type === 'fast' ? selectedTactical : selectedStrategist
         if (route !== null) routes[type] = transportSelection(route)
       }
-      const active = mainModelType === 'reasoning' ? selectedStrategist : selectedTactical
+      const active = mainModelType === 'operational'
+        ? selectedOperational ?? selectedTactical
+        : mainModelType === 'reasoning' ? selectedStrategist : selectedTactical
       return {
         origin,
         models,
@@ -171,8 +176,10 @@ export async function readChatModels(): Promise<ChatModels | null> {
         activeRoute: transportSelection(active),
         routes,
         chatRoutes: {
+          operational: models.filter(model => model.roles.includes('operational')).map(routeView),
           tactical: models.filter(model => model.roles.includes('fast')).map(routeView),
           strategist: models.filter(model => model.roles.includes('reasoning')).map(routeView),
+          selectedOperational: selectedOperational === null ? null : routeView(selectedOperational),
           selectedTactical: selectedTactical === null ? null : routeView(selectedTactical),
           selectedStrategist: selectedStrategist === null ? null : routeView(selectedStrategist),
           currentTactical: currentTactical === null ? routeView(selectedTactical) : routeView(currentTactical),
@@ -195,16 +202,19 @@ export async function readChatModels(): Promise<ChatModels | null> {
 }
 
 /**
- * Persist both concrete Chat routes without changing the active task role.
- * @param routes - selected tactical and strategist models.
+ * Persist concrete Chat routes and routing preferences without changing the active task role.
+ * @param routes - selected operational, tactical, and strategist models.
  * @param autoCycleModels - whether routes cycle after retryable provider errors.
  * @param intelligenceLevel - model-size profile used when automatic adjustment is off.
- * @param autoIntelligence - whether requests try the profiles from Smartest to Fastest.
+ * @param autoIntelligence - whether requests try profiles from Fastest to Smartest after retryable errors.
  * @returns A promise that resolves after the selections are saved.
  */
 export async function selectChatRoutes(routes: ChatModelRouteSelection, autoCycleModels?: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean): Promise<void> {
   const chat = await readChatModels()
   if (chat === null) throw new Error('The selected Chat models are unavailable')
+  const operational = routes.operational === undefined ? undefined : chat.models.find(model => model.id === routes.operational?.model
+    && model.providerId === routes.operational?.provider && model.roles.includes('operational'))
+  if (routes.operational !== undefined && operational === undefined) throw new Error('The selected operational model is unavailable')
   const tactical = chat.models.find(model => model.id === routes.tactical.model
     && model.providerId === routes.tactical.provider && model.roles.includes('fast'))
   const strategist = chat.models.find(model => model.id === routes.strategist.model
@@ -215,6 +225,7 @@ export async function selectChatRoutes(routes: ChatModelRouteSelection, autoCycl
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      ...(operational === undefined ? {} : { operational: { provider_id: operational.providerId, model_name: operational.id } }),
       tactical: { provider_id: tactical.providerId, model_name: tactical.id },
       strategist: { provider_id: strategist.providerId, model_name: strategist.id },
       ...(autoCycleModels === undefined ? {} : { auto_cycle_models: autoCycleModels }),
@@ -224,7 +235,7 @@ export async function selectChatRoutes(routes: ChatModelRouteSelection, autoCycl
     signal: AbortSignal.timeout(1500),
   })
   if (!response.ok) {
-    throw new Error('Could not save Chat tactical and strategist models')
+    throw new Error('Could not save Chat model routes')
   }
 }
 

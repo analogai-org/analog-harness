@@ -171,7 +171,7 @@ export interface ModelCatalog {
   readonly chatMode?: boolean
   /** Chat's main model; null means Chat has no available selection. Omission identifies other catalog sources. */
   readonly active?: ModelSelection | null
-  /** Chat's independently selected tactical and strategist routes. */
+  /** Chat's independently selected operational, tactical, and strategist routes. */
   readonly chatRoutes?: ChatModelRoutes
   /** Provider routes with at least one currently available catalog model. */
   readonly routableProviders: readonly string[]
@@ -187,10 +187,12 @@ export interface ChatModelRoute {
   readonly parameterSizeB?: number
 }
 
-/** Chat's two independently selected routing roles and their available options. */
+/** Chat's independently selected routing roles and their available options. */
 export interface ChatModelRoutes {
+  readonly operational?: readonly ChatModelRoute[]
   readonly tactical: readonly ChatModelRoute[]
   readonly strategist: readonly ChatModelRoute[]
+  readonly selectedOperational?: ChatModelRoute | null
   readonly selectedTactical: ChatModelRoute | null
   readonly selectedStrategist: ChatModelRoute | null
   /** The next tactical and strategist nodes in Chat's circular route rings. */
@@ -201,15 +203,16 @@ export interface ChatModelRoutes {
   readonly lastServedStrategist?: ChatModelRoute | null
   /** Whether Chat advances route cursors and fails over after provider errors. */
   readonly autoCycleModels?: boolean
-  readonly intelligenceLevel?: 'low' | 'medium' | 'high' | 'custom'
+  readonly intelligenceLevel?: 'fastest' | 'balanced' | 'smartest' | 'custom'
   readonly autoIntelligence?: boolean
 }
 
-/** Two concrete Chat routes submitted together by the composer dialog. */
+/** Concrete Chat routes submitted together by the composer dialog. */
 export interface ChatModelRouteSelection {
+  readonly operational?: ModelSelection | undefined
   readonly tactical: ModelSelection
   readonly strategist: ModelSelection
-  readonly intelligenceLevel?: 'low' | 'medium' | 'high' | 'custom' | undefined
+  readonly intelligenceLevel?: 'fastest' | 'balanced' | 'smartest' | 'custom' | undefined
   readonly autoIntelligence?: boolean | undefined
 }
 

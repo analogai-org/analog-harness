@@ -30,10 +30,14 @@ interface EffortOption {
 }
 
 interface ChatRouteDraft {
+  operational: string
   tactical: string
   strategist: string
   autoCycleModels: boolean
-  intelligenceLevel: 'low' | 'medium' | 'high' | 'custom'
+}
+
+interface ChatIntelligenceDraft {
+  intelligenceLevel: 'fastest' | 'balanced' | 'smartest' | 'custom'
   autoIntelligence: boolean
 }
 
@@ -61,7 +65,9 @@ export function ModelSelect(
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null)
   const [selectionFocus, setSelectionFocus] = useState(false)
   const [chatDialogOpen, setChatDialogOpen] = useState(false)
+  const [intelligenceDialogOpen, setIntelligenceDialogOpen] = useState(false)
   const [chatDraft, setChatDraft] = useState<ChatRouteDraft | null>(null)
+  const [intelligenceDraft, setIntelligenceDraft] = useState<ChatIntelligenceDraft | null>(null)
   const [chatSaving, setChatSaving] = useState(false)
 
   const lastActionRef = useRef<'load' | 'select'>('load')
@@ -70,6 +76,7 @@ export function ModelSelect(
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const intelligenceTriggerRef = useRef<HTMLButtonElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const groupsRef = useRef<HTMLDivElement | null>(null)
@@ -81,11 +88,11 @@ export function ModelSelect(
   const groups = useMemo(() => orderModelProviders(state.groups), [state.groups])
   const chatMode = state.chatMode
   const chatRoutes = chatMode ? state.chatRoutes : undefined
+  const operationalRoutes = chatRoutes?.operational ?? []
+  const selectedOperational = chatRoutes?.selectedOperational ?? operationalRoutes[0]
   const selectedTactical = chatRoutes?.selectedTactical ?? chatRoutes?.tactical[0]
   const selectedStrategist = chatRoutes?.selectedStrategist ?? chatRoutes?.strategist[0]
-  const lastServedTactical = chatRoutes?.lastServedTactical
-  const lastServedStrategist = chatRoutes?.lastServedStrategist
-  const intelligenceLevel = chatRoutes?.intelligenceLevel ?? 'low'
+  const intelligenceLevel = chatRoutes?.intelligenceLevel ?? 'fastest'
 
   const choices = useMemo(() => groups.flatMap(group =>
     group.models.map(model => ({
@@ -150,13 +157,12 @@ export function ModelSelect(
   useEffect(() => {
     if (!chatDialogOpen || chatRoutes === undefined || chatDraft !== null) return
     setChatDraft({
+      operational: selectedOperational === undefined ? '' : routeKey(selectedOperational.provider, selectedOperational.model),
       tactical: selectedTactical === undefined ? '' : routeKey(selectedTactical.provider, selectedTactical.model),
       strategist: selectedStrategist === undefined ? '' : routeKey(selectedStrategist.provider, selectedStrategist.model),
       autoCycleModels: chatRoutes.autoCycleModels ?? true,
-      intelligenceLevel: chatRoutes.intelligenceLevel ?? 'low',
-      autoIntelligence: chatRoutes.autoIntelligence ?? false,
     })
-  }, [chatDialogOpen, chatDraft, chatRoutes, selectedStrategist, selectedTactical])
+  }, [chatDialogOpen, chatDraft, chatRoutes, selectedOperational, selectedStrategist, selectedTactical])
 
   useEffect(() => {
     if (!chatMode) return
@@ -249,13 +255,22 @@ export function ModelSelect(
   const showChatDialog = (): void => {
     if (chatRoutes === undefined) return
     setChatDraft({
+      operational: selectedOperational === undefined ? '' : routeKey(selectedOperational.provider, selectedOperational.model),
       tactical: selectedTactical === undefined ? '' : routeKey(selectedTactical.provider, selectedTactical.model),
       strategist: selectedStrategist === undefined ? '' : routeKey(selectedStrategist.provider, selectedStrategist.model),
       autoCycleModels: chatRoutes.autoCycleModels ?? true,
-      intelligenceLevel: chatRoutes.intelligenceLevel ?? 'low',
-      autoIntelligence: chatRoutes.autoIntelligence ?? false,
     })
     setChatDialogOpen(true)
+    reload()
+  }
+
+  const showIntelligenceDialog = (): void => {
+    if (chatRoutes === undefined) return
+    setIntelligenceDraft({
+      intelligenceLevel: chatRoutes.intelligenceLevel ?? 'fastest',
+      autoIntelligence: chatRoutes.autoIntelligence ?? true,
+    })
+    setIntelligenceDialogOpen(true)
     reload()
   }
 
@@ -275,6 +290,13 @@ export function ModelSelect(
     setChatDialogOpen(false)
     setChatDraft(null)
     if (restoreFocus) queueMicrotask(() => { triggerRef.current?.focus() })
+  }
+
+  const closeIntelligenceDialog = (restoreFocus = false): void => {
+    if (chatSaving) return
+    setIntelligenceDialogOpen(false)
+    setIntelligenceDraft(null)
+    if (restoreFocus) queueMicrotask(() => { intelligenceTriggerRef.current?.focus() })
   }
 
   const closeAfterSelection = (): void => {
@@ -383,19 +405,57 @@ export function ModelSelect(
 
   const saveChatRoutes = (): void => {
     if (chatDraft === null || selectChatRoutes === undefined || chatRoutes === undefined) return
+    const operational = operationalRoutes.find(route => routeKey(route.provider, route.model) === chatDraft.operational)
     const tactical = chatRoutes.tactical.find(route => routeKey(route.provider, route.model) === chatDraft.tactical)
     const strategist = chatRoutes.strategist.find(route => routeKey(route.provider, route.model) === chatDraft.strategist)
     if (tactical === undefined || strategist === undefined) return
     const routes: ChatModelRouteSelection = {
+      ...(operational === undefined ? {} : { operational: { provider: operational.provider, model: operational.model } }),
       tactical: { provider: tactical.provider, model: tactical.model },
       strategist: { provider: strategist.provider, model: strategist.model },
     }
     setChatSaving(true)
-    void selectChatRoutes(routes, chatDraft.autoCycleModels, chatDraft.intelligenceLevel, chatDraft.autoIntelligence).then(result => {
+    void selectChatRoutes(
+      routes,
+      chatDraft.autoCycleModels,
+      chatRoutes.intelligenceLevel ?? 'fastest',
+      chatRoutes.autoIntelligence ?? true,
+    ).then(result => {
       if (result === undefined || result.ok) {
         setChatDialogOpen(false)
         setChatDraft(null)
         queueMicrotask(() => { triggerRef.current?.focus() })
+        return
+      }
+      toastSeq.current += 1
+      setToast({
+        seq: toastSeq.current,
+        text: result.error.code === 'session/writer-held'
+          ? t('error.sessionInUse')
+          : t('error.action', { message: `${result.error.code}: ${result.error.message}` }),
+      })
+    }).finally(() => { setChatSaving(false) })
+  }
+
+  const saveChatIntelligence = (): void => {
+    if (intelligenceDraft === null || selectChatRoutes === undefined || chatRoutes === undefined
+      || selectedTactical === undefined || selectedStrategist === undefined) return
+    const routes: ChatModelRouteSelection = {
+      ...(selectedOperational === undefined ? {} : { operational: { provider: selectedOperational.provider, model: selectedOperational.model } }),
+      tactical: { provider: selectedTactical.provider, model: selectedTactical.model },
+      strategist: { provider: selectedStrategist.provider, model: selectedStrategist.model },
+    }
+    setChatSaving(true)
+    void selectChatRoutes(
+      routes,
+      chatRoutes.autoCycleModels ?? true,
+      intelligenceDraft.intelligenceLevel,
+      intelligenceDraft.autoIntelligence,
+    ).then(result => {
+      if (result === undefined || result.ok) {
+        setIntelligenceDialogOpen(false)
+        setIntelligenceDraft(null)
+        queueMicrotask(() => { intelligenceTriggerRef.current?.focus() })
         return
       }
       toastSeq.current += 1
@@ -521,29 +581,20 @@ export function ModelSelect(
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
       </button>
 
-      {chatMode && chatRoutes !== undefined && selectedTactical !== undefined && selectedStrategist !== undefined && (
-        <select
-          className={css.intelligenceTriggerSelect}
-          value={intelligenceLevel}
-          onChange={event => {
-            const newLevel = event.target.value as ChatRouteDraft['intelligenceLevel']
-            if (selectChatRoutes) {
-              void selectChatRoutes(
-                { tactical: selectedTactical, strategist: selectedStrategist },
-                chatRoutes.autoCycleModels ?? true,
-                newLevel,
-                chatRoutes.autoIntelligence ?? false
-              )
-            }
-          }}
-          aria-label={t('chat.intelligence')}
-          disabled={locked || busy || !selectChatRoutes}
+      {chatMode && chatRoutes !== undefined && (
+        <button
+          ref={intelligenceTriggerRef}
+          type="button"
+          className={css.intelligenceTrigger}
+          aria-label={`${t('chat.intelligence')}: ${intelligenceLabel}`}
+          aria-haspopup="dialog"
+          aria-expanded={intelligenceDialogOpen}
+          disabled={locked || busy || chatSaving || !selectChatRoutes}
+          onClick={showIntelligenceDialog}
         >
-          <option value="low">{t('chat.low')}</option>
-          <option value="medium">{t('chat.medium')}</option>
-          <option value="high">{t('chat.high')}</option>
-          <option value="custom">{t('chat.custom')}</option>
-        </select>
+          <span>{intelligenceLabel}</span>
+          <IconChevronDownOutlineRegular className={css.intelligenceChevron} size={12} />
+        </button>
       )}
 
       {chatDialogOpen && chatRoutes !== undefined && (
@@ -562,18 +613,18 @@ export function ModelSelect(
         >
           <div className={css.chatFields}>
             <label className={css.chatField}>
-              <span>{t('chat.intelligence')}</span>
+              <span>{t('chat.operational')}</span>
               <select
                 className={css.chatSelect}
-                aria-label={t('chat.intelligence')}
-                value={chatDraft?.intelligenceLevel ?? 'low'}
-                disabled={chatSaving}
-                onChange={event => setChatDraft(current => current === null ? null : { ...current, intelligenceLevel: event.target.value as ChatRouteDraft['intelligenceLevel'] })}
+                aria-label={t('chat.operational')}
+                value={chatDraft?.operational ?? ''}
+                disabled={chatSaving || operationalRoutes.length === 0}
+                onChange={(event) => { setChatDraft(current => current === null ? null : { ...current, operational: event.target.value }) }}
               >
-                <option value="low">{t('chat.low')}</option>
-                <option value="medium">{t('chat.medium')}</option>
-                <option value="high">{t('chat.high')}</option>
-                <option value="custom">{t('chat.custom')}</option>
+                {operationalRoutes.map(route => (
+                  <option key={routeKey(route.provider, route.model)} value={routeKey(route.provider, route.model)}>{displayModelName(route.name)}</option>
+                ))}
+                {operationalRoutes.length === 0 && <option value="">{t('chat.noOperationalModels')}</option>}
               </select>
             </label>
             <label className={css.chatField}>
@@ -620,16 +671,6 @@ export function ModelSelect(
                 }}
               />
             </div>
-            <div className={css.chatOptionRow}>
-              <div>
-                <div className={css.chatOptionTitle}>{t('chat.autoIntelligence')}</div>
-                <div className={css.chatOptionHint}>{t('chat.autoIntelligenceHint')}</div>
-              </div>
-              <Switch checked={chatDraft?.autoIntelligence ?? false} disabled={chatSaving || chatDraft === null} label={t('chat.autoIntelligence')} onChange={autoIntelligence => setChatDraft(current => current === null ? null : { ...current, autoIntelligence })} />
-            </div>
-            <div className={css.chatCursorStatus}>
-              <span>{t('chat.lastServed')}: {displayModelName(lastServedTactical?.name ?? t('chat.none'))}/{displayModelName(lastServedStrategist?.name ?? t('chat.none'))}</span>
-            </div>
           </div>
           <a
             href="#settings/models"
@@ -645,6 +686,61 @@ export function ModelSelect(
           >
             {t('chat.openSettings')}
           </a>
+        </Modal>
+      )}
+
+      {intelligenceDialogOpen && chatRoutes !== undefined && (
+        <Modal
+          open
+          title={t('chat.intelligence')}
+          closeLabel={t('chat.closeIntelligence')}
+          onClose={() => { closeIntelligenceDialog(true) }}
+          className={css.chatDialog as string}
+          footer={(
+            <>
+              <Button variant="outline" onClick={() => { closeIntelligenceDialog(true) }} disabled={chatSaving}>{t('chat.cancel')}</Button>
+              <Button variant="primary" onClick={saveChatIntelligence} disabled={chatSaving || intelligenceDraft === null} aria-busy={chatSaving}>{t('chat.save')}</Button>
+            </>
+          )}
+        >
+          <div className={css.intelligenceDialogBody}>
+            <p className={css.intelligenceHint}>{t('chat.intelligenceHint')}</p>
+            <fieldset className={css.intelligenceOptions} disabled={chatSaving || intelligenceDraft === null}>
+              <legend>{t('chat.intelligence')}</legend>
+              {(['fastest', 'balanced', 'smartest', 'custom'] as const).map(level => (
+                <label
+                  key={level}
+                  className={clsx(
+                    css.intelligenceOption,
+                    intelligenceDraft?.intelligenceLevel === level && css.intelligenceOptionSelected,
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`${id}-intelligence`}
+                    value={level}
+                    checked={intelligenceDraft?.intelligenceLevel === level}
+                    onChange={() => { setIntelligenceDraft(current => current === null ? null : { ...current, intelligenceLevel: level }) }}
+                  />
+                  <span>{t(`chat.${level}`)}</span>
+                </label>
+              ))}
+            </fieldset>
+            <div className={css.chatOptions}>
+              <div className={css.chatOptionRow}>
+                <div>
+                  <div className={css.chatOptionTitle}>{t('chat.autoIntelligence')}</div>
+                  <div className={css.chatOptionHint}>{t('chat.autoIntelligenceHint')}</div>
+                </div>
+                <Switch
+                  checked={intelligenceDraft?.autoIntelligence ?? true}
+                  disabled={chatSaving || intelligenceDraft === null}
+                  label={t('chat.autoIntelligence')}
+                  onChange={autoIntelligence => setIntelligenceDraft(current => current === null ? null : { ...current, autoIntelligence })}
+                />
+              </div>
+            </div>
+          </div>
         </Modal>
       )}
 

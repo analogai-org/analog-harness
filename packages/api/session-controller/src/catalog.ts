@@ -128,7 +128,7 @@ export async function modelAvailable(ctx: Context, selection: ModelSelection): P
   const microserviceModels = chat?.models
   if (microserviceModels && microserviceModels.length > 0) {
     if (selection.provider === CHAT_ROUTING_PROVIDER) {
-      const selectedType = selection.model === 'tactical' ? 'fast' : selection.model === 'strategist' ? 'reasoning' : undefined
+      const selectedType = selection.model === 'operational' ? 'operational' : selection.model === 'tactical' ? 'fast' : selection.model === 'strategist' ? 'reasoning' : undefined
       return selectedType !== undefined && chat.routes[selectedType] !== undefined
     }
     return microserviceModels.some(model => model.provider === selection.provider.toLowerCase()
