@@ -1,12 +1,12 @@
 /** Launch the packaged Chat service and require readiness on its shipped port before publication. */
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { connect } from 'node:net'
 import { setTimeout } from 'node:timers/promises'
 
-const executable = resolve(process.argv[2] ?? '')
+let executable = resolve(process.argv[2] ?? '')
 if (!process.argv[2]) throw new Error('Usage: node smoke-chat-backend.mjs <executable>')
 const occupied = await new Promise(resolveResult => {
   const socket = connect({ host: '127.0.0.1', port: 8071 })
@@ -18,6 +18,11 @@ const occupied = await new Promise(resolveResult => {
 if (occupied) throw new Error('Chat smoke requires unused port 8071; stop the existing service first')
 
 const data = await mkdtemp(join(tmpdir(), 'analog-chat-smoke-'))
+if (process.platform === 'win32') {
+  const serviceDir = join(data, 'svc')
+  await cp(dirname(executable), serviceDir, { recursive: true })
+  executable = join(serviceDir, basename(executable))
+}
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|SECRET|TOKEN|PASSWORD/i.test(key)))
 let output = ''
 let failure
