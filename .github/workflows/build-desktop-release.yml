@@ -39,7 +39,7 @@ jobs:
     defaults:
       run:
         shell: pwsh
-        working-directory: analog-harness
+        working-directory: h
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +73,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.release_tag || github.ref_name }}
-          path: analog-harness
+          # Keep bundled Windows extension paths below MAX_PATH.
+          path: h
           persist-credentials: false
 
       - uses: pnpm/action-setup@v4
