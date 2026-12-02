@@ -201,9 +201,8 @@ jobs:
         with:
           name: Analog-${{ matrix.target }}
           path: |
-            apps/desktop/release-builds/*.dmg
-            apps/desktop/release-builds/*.exe
-            apps/desktop/release-builds/*.zip
+            h/apps/desktop/release-builds/Analog-*.${{ matrix.installer }}
+            h/apps/desktop/release-builds/Analog-*.zip
           if-no-files-found: error
           retention-days: 7
 
