@@ -195,9 +195,9 @@ jobs:
         with:
           name: Analog-${{ matrix.target }}
           path: |
-            analog-harness/apps/desktop/release-builds/*.dmg
-            analog-harness/apps/desktop/release-builds/*.exe
-            analog-harness/apps/desktop/release-builds/*.zip
+            apps/desktop/release-builds/*.dmg
+            apps/desktop/release-builds/*.exe
+            apps/desktop/release-builds/*.zip
           if-no-files-found: error
           retention-days: 7
 
