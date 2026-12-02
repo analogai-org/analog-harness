@@ -185,7 +185,12 @@ export interface ChatModelRoute {
   readonly model: string
   readonly name: string
   readonly parameterSizeB?: number
+  /** Whether the provider connection is configured to expose free models only. */
+  readonly freeOnly?: boolean
 }
+
+/** Routing allowance persisted by the local Chat service. */
+export type ChatModelUsageMode = 'paid' | 'free'
 
 /** Chat's independently selected routing roles and their available options. */
 export interface ChatModelRoutes {
@@ -205,6 +210,8 @@ export interface ChatModelRoutes {
   readonly autoCycleModels?: boolean
   readonly intelligenceLevel?: 'fastest' | 'balanced' | 'smartest' | 'custom'
   readonly autoIntelligence?: boolean
+  /** The active request-cost mode used by Chat's runtime router. */
+  readonly usageMode?: ChatModelUsageMode
 }
 
 /** Concrete Chat routes submitted together by the composer dialog. */
@@ -226,6 +233,68 @@ export interface SessionSelectChatModelsRequest extends ChatModelRouteSelection 
 /** Accepted Chat route update. */
 export interface SessionSelectChatModelsValue {
   readonly selected: ChatModelRouteSelection
+}
+
+/** Change Chat's provider-cost allowance without changing its paid route preferences. */
+export interface SessionSetChatUsageModeRequest {
+  /** The provider-cost mode to persist for Chat requests. */
+  readonly usageMode: ChatModelUsageMode
+}
+
+/** Accepted Chat request-cost mode. */
+export interface SessionSetChatUsageModeValue {
+  /** The request-cost mode accepted by Chat. */
+  readonly usageMode: ChatModelUsageMode
+}
+
+/** Pagination request for the Chat service's global agent memory. */
+export interface ChatMemoryPageRequest {
+  /** Maximum number of records to return. */
+  readonly limit: number
+  /** Zero-based offset into the newest-first result list. */
+  readonly offset: number
+}
+
+/** One normalized Chat memory event for the History view. */
+export interface ChatHistoryItem {
+  /** Chat's memory event identity, or a Host page fallback identity. */
+  readonly id: string
+  /** Broad event category used to label the record. */
+  readonly kind: 'turn' | 'cognition' | 'deduction' | 'procedure' | 'event'
+  /** Chat's event timestamp, if available. */
+  readonly timestamp: string
+  /** Role, cognition type, deduction type, or procedure name. */
+  readonly title: string
+  /** Human-readable event content. */
+  readonly content: string
+}
+
+/** One normalized saved procedure for the Procedures view. */
+export interface ChatProcedureItem {
+  /** Saved procedure identity, or a Host page fallback identity. */
+  readonly id: string
+  /** Procedure name. */
+  readonly name: string
+  /** Short procedure description. */
+  readonly description: string
+  /** Last update timestamp, falling back to creation time. */
+  readonly timestamp: string
+  /** Full procedure content when available. */
+  readonly content: string
+  /** Rendered procedure steps. */
+  readonly steps: readonly string[]
+  /** Number of recorded procedure uses. */
+  readonly usageCount: number
+}
+
+/** One paginated response from the local Chat service. */
+export interface ChatMemoryPage<T> {
+  /** Normalized records in the requested page. */
+  readonly items: readonly T[]
+  /** Whether the source page may have more records. */
+  readonly hasMore: boolean
+  /** Source offset for the next page, including records omitted during normalization. */
+  readonly nextOffset: number
 }
 
 /** One client-requested mutation of a still-pending queue item. */

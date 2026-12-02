@@ -1,5 +1,5 @@
 ---
-description: "dsh Web 客户端的 Trajectory 视图：按轮次组织的事件记录表加交互式时间概览，注册进对话视图环。"
+description: "Web 客户端的对话视图：按轮次组织的 Trajectory 记录表，以及分页加载的 Chat 历史和流程标签页。"
 kind: "package-reference"
 ---
 
@@ -10,6 +10,8 @@ kind: "package-reference"
 ## 概述
 
 Trajectory 标签页让你以按轮次组织的事件记录表和交互式时间概览检查 agent（智能体）活动。它对用户、助手、工具、嵌套子工具和压缩（compaction）记录分组，标示轮次与步骤边界，并为所选记录打开检查器，显示 token 用量、耗时、输入、输出、计时、图片和附件摘要。较长历史打开时定位于当前尾部，按需加载更早页面，并且只渲染可见行。流式输出期间，视图会跟随尾部，直到你向上滚动；进行中的记录只显示开始标记，不会虚构耗时。
+
+“历史”和“流程”标签页通过本地 Chat 服务显示默认 Chat agent 的全局记忆记录和已保存流程。每个列表会在滚动时按需加载 50 条最新记录；无法连接 Chat 时会显示重试控件。
 
 ## 目录
 
@@ -26,6 +28,8 @@ Trajectory 标签页让你以按轮次组织的事件记录表和交互式时间
 ## 使用本包
 
 在对话视图环中打开 Trajectory 标签页，把 agent 活动作为事件记录表与时间线查看。初始尾部完成定位前，记录表会用明确的加载行遮住真实记录；更早的前缀仍未加载时，首行控件会在点击时加载一页更早的历史，并在该页加载期间显示共享 ongoing loading。
+
+打开“历史”或“流程”可浏览默认 Chat agent 的记忆数据；这些数据在 Harness 会话之间共享。标签页会从本地 Chat 服务请求按最新时间排序的页面，并在滚动接近列表末尾时继续加载。服务不可用时，可用“重试”重新加载当前页面。
 
 ### 检查记录
 
@@ -80,6 +84,7 @@ Trajectory 要求会话壳把 composer 作为浮层置于全高记录表上方�
 - [session-projection](../../session/session-projection/README.zh.md)——为面向客户端的会话状态读取模型提供服务的投影注册表。
 - [session](../../core/session/README.zh.md)——其窗口持有原始事件的会话 seam。
 - [compaction](../../compaction/compaction/README.zh.md)——其请求出现在记录表中的压缩 seam。
+- [Session Controller](../../api/session-controller/README.zh.md)——向这些视图提供分页 Chat 记忆数据的 Host 读取接口。
 
 -----
 

@@ -5,7 +5,7 @@
  * merge lives here.
  */
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { ChatModelRouteSelection, ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ChatModelRouteSelection, ChatModelUsageMode, ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelDirectoryState } from './directory.ts'
 
@@ -25,4 +25,6 @@ export interface ModelSelectInjected {
   select: (selection: ModelSelection) => Promise<RemoteResult<void> | undefined>
   /** Save Chat model routes and routing preferences together for a Chat-backed catalog. */
   selectChatRoutes?: (routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean) => Promise<RemoteResult<void> | undefined>
+  /** Set Chat's paid/free request allowance without changing its saved paid route choices. */
+  setChatUsageMode?: (usageMode: ChatModelUsageMode) => Promise<RemoteResult<void> | undefined>
 }

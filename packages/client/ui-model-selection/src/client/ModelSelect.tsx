@@ -9,7 +9,9 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import type { ChatModelRouteSelection, ModelSelection, ModelReasoning } from '@deepseek-ai/dsh-api-session-controller/types'
+import type {
+  ChatModelRouteSelection, ChatModelUsageMode, ModelSelection, ModelReasoning,
+} from '@deepseek-ai/dsh-api-session-controller/types'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
   IconCloseFillRegular, IconDataOutlineRegular, IconWarningOutlineRegular, Input, rankByName, StateDot, Toast,
@@ -51,7 +53,7 @@ function displayModelName(model: string): string {
 }
 
 export function ModelSelect(
-  { locked, available, directory, load, select, selectChatRoutes, t }:
+  { locked, available, directory, load, select, selectChatRoutes, setChatUsageMode, t }:
   ModelSelectInjected & { locked?: boolean } & PropsLocale<'model'>,
 ) {
   const state = useSyncExternalStore(
@@ -93,6 +95,7 @@ export function ModelSelect(
   const selectedTactical = chatRoutes?.selectedTactical ?? chatRoutes?.tactical[0]
   const selectedStrategist = chatRoutes?.selectedStrategist ?? chatRoutes?.strategist[0]
   const intelligenceLevel = chatRoutes?.intelligenceLevel ?? 'fastest'
+  const usageMode = chatRoutes?.usageMode ?? 'paid'
 
   const choices = useMemo(() => groups.flatMap(group =>
     group.models.map(model => ({
@@ -431,6 +434,27 @@ export function ModelSelect(
     }).finally(() => { setChatSaving(false) })
   }
 
+  const chooseUsageMode = (nextMode: ChatModelUsageMode): void => {
+    if (chatRoutes === undefined || setChatUsageMode === undefined || nextMode === usageMode) return
+    setChatSaving(true)
+    void setChatUsageMode(nextMode).then(result => {
+      if (result === undefined || result.ok) return
+      toastSeq.current += 1
+      setToast({
+        seq: toastSeq.current,
+        text: result.error.code === 'session/writer-held'
+          ? t('error.sessionInUse')
+          : t('error.action', { message: `${result.error.code}: ${result.error.message}` }),
+      })
+    }).catch((error: unknown) => {
+      toastSeq.current += 1
+      setToast({
+        seq: toastSeq.current,
+        text: t('error.action', { message: error instanceof Error ? error.message : String(error) }),
+      })
+    }).finally(() => { setChatSaving(false) })
+  }
+
   const saveChatIntelligence = (): void => {
     if (intelligenceDraft === null || selectChatRoutes === undefined || chatRoutes === undefined
       || selectedTactical === undefined || selectedStrategist === undefined) return
@@ -580,6 +604,23 @@ export function ModelSelect(
           ? <StateDot state="ongoing" />
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
       </button>
+
+      {chatMode && chatRoutes !== undefined && (
+        <div className={css.usageMode} role="group" aria-label={t('chat.usageMode')}>
+          {(['free', 'paid'] as const).map(mode => (
+            <button
+              key={mode}
+              type="button"
+              className={clsx(css.usageModeButton, usageMode === mode && css.usageModeButtonSelected)}
+              aria-pressed={usageMode === mode}
+              disabled={locked || busy || chatSaving || setChatUsageMode === undefined}
+              onClick={() => { chooseUsageMode(mode) }}
+            >
+              {t(`chat.${mode}`)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {chatMode && chatRoutes !== undefined && (
         <button

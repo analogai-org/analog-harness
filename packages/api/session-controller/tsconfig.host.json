@@ -13,6 +13,7 @@
     "src/assistant-stream.ts",
     "src/catalog.ts",
     "src/chat-models.ts",
+    "src/chat-memory.ts",
     "src/commands.ts",
     "src/control.ts",
     "src/file-references.ts",

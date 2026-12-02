@@ -4,9 +4,14 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ChatMemoryPageRequest } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { CHAT_ACTIVITY_NS, enChatActivity, zhChatActivity } from './chat-activity-locales.ts'
+import type { ChatMemoryViewInjected } from './ChatMemoryView.tsx'
+import { ChatMemoryView } from './ChatMemoryView.tsx'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: the 'conversation.view' SlotMap row (declared by the slot's
@@ -38,7 +43,7 @@ export type {
 } from './trajectory-contract.ts'
 
 /** Required services: the conversation slot, registries, ordinary Session paging, and the locale service. */
-export const inject = ['slots', 'sessions', 'uiSession', 'uiConversation', 'locale']
+export const inject = ['slots', 'sessions', 'uiSession', 'uiConversation', 'remote.session', 'locale']
 
 /**
  * Client plugin body: register the trajectory view tab. The registration
@@ -60,10 +65,27 @@ export function apply(ctx: Context): void {
     return source
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-trajectory: dictionaries')
+  ctx.effect(
+    () => ctx.locale.register(CHAT_ACTIVITY_NS, { zh: zhChatActivity, en: enChatActivity }),
+    'ui-trajectory: Chat activity dictionaries',
+  )
   // Registration-time text (the view tab label) reads through the bound
   // translate as a thunk, so it follows the active locale without
   // re-registration.
   const t = ctx.locale.bind(NS)
+  const activityT = ctx.locale.bind(CHAT_ACTIVITY_NS)
+  const chatMemory: ChatMemoryViewInjected = {
+    readHistory: async (request: ChatMemoryPageRequest) => {
+      const result = await ctx.remote.session.readChatHistory(request)
+      if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
+      return result.value
+    },
+    readProcedures: async (request: ChatMemoryPageRequest) => {
+      const result = await ctx.remote.session.readChatProcedures(request)
+      if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
+      return result.value
+    },
+  }
   const duration = createTrajectoryDurationStore()
   const stringWrapping = createTrajectoryStringWrappingStore()
   registerTrajectoryMessageDefinitions(ctx)
@@ -110,4 +132,22 @@ export function apply(ctx: Context): void {
       }
     },
   }, TrajectoryView))
+
+  ctx.slots.inject('conversation.view', () => ctx.slots.register({
+    name: 'conversation.view',
+    id: 'history',
+    order: 20,
+    locale: CHAT_ACTIVITY_NS,
+    label: () => activityT('view.history'),
+    inject: (): ChatMemoryViewInjected & { kind: 'history' } => ({ ...chatMemory, kind: 'history' }),
+  }, ChatMemoryView))
+
+  ctx.slots.inject('conversation.view', () => ctx.slots.register({
+    name: 'conversation.view',
+    id: 'procedures',
+    order: 30,
+    locale: CHAT_ACTIVITY_NS,
+    label: () => activityT('view.procedures'),
+    inject: (): ChatMemoryViewInjected & { kind: 'procedures' } => ({ ...chatMemory, kind: 'procedures' }),
+  }, ChatMemoryView))
 }

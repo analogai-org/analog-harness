@@ -1,5 +1,5 @@
 ---
-description: "Trajectory view for the dsh web client: a turn-aware event ledger with an interactive timing overview, registered into the conversation view ring."
+description: "Conversation views for the Web client: a turn-aware Trajectory ledger plus paginated Chat History and Procedures tabs."
 kind: "package-reference"
 ---
 
@@ -10,6 +10,8 @@ English | [中文](README.zh.md)
 ## Summary
 
 The Trajectory tab lets you inspect agent activity as a turn-aware ledger and interactive timing overview. It groups User, Assistant, Tool, nested Subtool, and compaction records, marks turn and step boundaries, and opens a record inspector for token usage, duration, input, output, timing, images, and attachment summaries. Long histories open at the current tail, load older pages on demand, and render only visible rows. During streaming, the view follows the tail until you scroll upward, and in-flight records show a start marker without inventing elapsed time.
+
+The History and Procedures tabs show the default Chat agent's global memory records and saved procedures through the local Chat service. Each list loads 50 newest-first items as you scroll; a retry control appears if Chat cannot be reached.
 
 ## Table of Contents
 
@@ -26,6 +28,8 @@ The Trajectory tab lets you inspect agent activity as a turn-aware ledger and in
 ## Use this package
 
 Open the Trajectory tab in the conversation's view ring to inspect agent activity as an event ledger and timeline. The ledger covers records with an explicit loading row until the initial tail is positioned; while an older prefix remains unloaded, a first-row control loads one earlier page on click and shows the shared ongoing loader while that page is pending.
+
+Open History or Procedures to browse the default Chat agent's memory data, which is shared across Harness Sessions. The tabs request newest-first pages from the local Chat service and load more records when you scroll near the list end. If the service is unavailable, use Retry to reload the current page.
 
 ### Inspecting records
 
@@ -80,6 +84,7 @@ These pages cover the conversation host and the session data this view projects.
 - [session-projection](../../session/session-projection/README.md) — the projection registry serving client-facing read models of session state.
 - [session](../../core/session/README.md) — the session seam whose window holds the raw events.
 - [compaction](../../compaction/compaction/README.md) — the compaction seam whose requests appear in the ledger.
+- [Session Controller](../../api/session-controller/README.md) — Host reads used to page Chat memory into the views.
 
 -----
 

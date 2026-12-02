@@ -7,6 +7,7 @@
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
 import type {
   ChatModelRouteSelection, ModelCatalogFailure, ModelProviderGroup, ModelSelection, ModelSelectionProjection,
+  ChatModelUsageMode,
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
@@ -61,7 +62,8 @@ export class ModelDirectory {
    * @param track - desktop-only callback after a successful user selection.
    */
   constructor(
-    private readonly sessions: Pick<TypertClientRemote['session'], 'selectModel' | 'selectChatModels'>,
+    private readonly sessions: Pick<TypertClientRemote['session'], 'selectModel' | 'selectChatModels'>
+      & Partial<Pick<TypertClientRemote['session'], 'setChatUsageMode'>>,
     private readonly sessionId: SessionId,
     private readonly available: () => boolean,
     private readonly catalog: ModelCatalogDirectory,
@@ -143,6 +145,22 @@ export class ModelDirectory {
   async selectChatRoutes(routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean): Promise<RemoteResult<void>> {
     this.assertAvailable()
     const result = await this.sessions.selectChatModels({ sessionId: this.sessionId, ...routes, autoCycleModels, intelligenceLevel, autoIntelligence })
+    if (!result.ok) return result
+    await this.catalog.load(true).catch((_catalogRefreshFailed: unknown) => { /* The catalog store exposes the failed refresh. */ })
+    this.syncInputs()
+    return { ok: true, value: undefined }
+  }
+
+  /**
+   * Change Chat's paid/free allowance while retaining its saved paid routes.
+   * @param usageMode - the only provider-cost class Chat may use when set to free.
+   * @returns the Host result.
+   */
+  async setChatUsageMode(usageMode: ChatModelUsageMode): Promise<RemoteResult<void>> {
+    this.assertAvailable()
+    const setChatUsageMode = this.sessions.setChatUsageMode
+    if (setChatUsageMode === undefined) throw new Error('Chat model usage mode is unavailable')
+    const result = await setChatUsageMode({ usageMode })
     if (!result.ok) return result
     await this.catalog.load(true).catch((_catalogRefreshFailed: unknown) => { /* The catalog store exposes the failed refresh. */ })
     this.syncInputs()

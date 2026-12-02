@@ -58,6 +58,12 @@ import type {
   SessionSelectModelValue,
   SessionSelectChatModelsRequest,
   SessionSelectChatModelsValue,
+  SessionSetChatUsageModeRequest,
+  SessionSetChatUsageModeValue,
+  ChatMemoryPageRequest,
+  ChatMemoryPage,
+  ChatHistoryItem,
+  ChatProcedureItem,
   SessionProjectionsRequest,
   SessionProjectionsValue,
   SessionProjectionValues,
@@ -301,6 +307,37 @@ export class SessionController extends TypertRemoteService {
   @Remote('selectChatModels')
   selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue> {
     return this.commands.selectChatModels(request)
+  }
+
+  /**
+   * Change Chat's request-cost mode while preserving the saved paid routes.
+   * @param request - the selected paid/free mode.
+   * @returns the mode accepted by Chat.
+   */
+  @Remote('setChatUsageMode')
+  async setChatUsageMode(request: SessionSetChatUsageModeRequest): Promise<SessionSetChatUsageModeValue> {
+    const accepted = await this.commands.setChatUsageMode(request.usageMode)
+    return { usageMode: accepted }
+  }
+
+  /**
+   * Read one page of global Chat memory events through the Host.
+   * @param request - page size and offset.
+   * @returns normalized history rows.
+   */
+  @Remote('readChatHistory')
+  readChatHistory(request: ChatMemoryPageRequest): Promise<ChatMemoryPage<ChatHistoryItem>> {
+    return this.commands.readChatHistory(request)
+  }
+
+  /**
+   * Read one page of saved Chat procedures through the Host.
+   * @param request - page size and offset.
+   * @returns normalized procedure rows.
+   */
+  @Remote('readChatProcedures')
+  readChatProcedures(request: ChatMemoryPageRequest): Promise<ChatMemoryPage<ChatProcedureItem>> {
+    return this.commands.readChatProcedures(request)
   }
 
   /**

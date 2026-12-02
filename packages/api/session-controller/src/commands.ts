@@ -1,8 +1,11 @@
 /** Session commands whose activation policy is explicit at each Remote method. */
 
 import { buildModelCatalog, modelAvailable } from './catalog.ts'
-import { readChatModels, selectChatMainModel, selectChatRoutes } from './chat-models.ts'
-import type { ChatModelRouteSelection } from './types.ts'
+import {
+  readChatModels, selectChatMainModel, selectChatRoutes, setChatUsageMode as persistChatUsageMode,
+} from './chat-models.ts'
+import { readChatHistory as fetchChatHistory, readChatProcedures as fetchChatProcedures } from './chat-memory.ts'
+import type { ChatMemoryPageRequest, ChatModelRouteSelection, ChatModelUsageMode } from './types.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -237,6 +240,40 @@ export class SessionCommandController {
     } catch (error) {
       throw new RemoteError('session/model-unavailable', error instanceof Error ? error.message : String(error), { provider: 'chat-routing', model: 'routes' })
     }
+  }
+
+  /**
+   * Change Chat's paid or free provider allowance without rewriting route preferences.
+   * @param usageMode - selected request-cost mode.
+   * @returns the mode accepted by Chat.
+   */
+  async setChatUsageMode(usageMode: ChatModelUsageMode): Promise<ChatModelUsageMode> {
+    try {
+      await persistChatUsageMode(usageMode)
+      return usageMode
+    } catch (error) {
+      throw new RemoteError('session/model-unavailable', error instanceof Error ? error.message : String(error), {
+        provider: 'chat-routing', model: 'usage-mode',
+      })
+    }
+  }
+
+  /**
+   * Read one page of the Chat service's global memory history.
+   * @param request - page size and zero-based offset.
+   * @returns normalized history records.
+   */
+  readChatHistory(request: ChatMemoryPageRequest) {
+    return fetchChatHistory(request)
+  }
+
+  /**
+   * Read one page of the Chat service's saved procedures.
+   * @param request - page size and zero-based offset.
+   * @returns normalized procedure records.
+   */
+  readChatProcedures(request: ChatMemoryPageRequest) {
+    return fetchChatProcedures(request)
   }
 
   /**

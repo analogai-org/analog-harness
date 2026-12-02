@@ -2,8 +2,8 @@
 # Commit all Git-visible source changes before versioning or building the release.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 
-repo_names=(analog-harness chat foundation deepthink deepact)
-repo_dirs=("$RELEASE_ROOT" "$CHAT_ROOT" "$FOUNDATION_ROOT" "$DEEPTHINK_ROOT" "$DEEPACT_ROOT")
+repo_names=(chat analog-harness foundation deepthink deepact)
+repo_dirs=("$CHAT_ROOT" "$RELEASE_ROOT" "$FOUNDATION_ROOT" "$DEEPTHINK_ROOT" "$DEEPACT_ROOT")
 
 for index in "${!repo_names[@]}"; do
   repository=${repo_dirs[$index]}

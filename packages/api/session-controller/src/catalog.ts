@@ -37,16 +37,14 @@ export async function buildModelCatalog(
         }]
       }),
     }].filter(group => group.models.length > 0)
-    if (groups.length > 0) {
-      return {
-        default: { ...chat.active },
-        chatMode: true,
-        active: { ...chat.active },
-        chatRoutes: chat.chatRoutes,
-        routableProviders: groups.map(group => group.id),
-        groups,
-        failures: [],
-      }
+    return {
+      default: { ...chat.active },
+      chatMode: true,
+      active: { ...chat.active },
+      chatRoutes: chat.chatRoutes,
+      routableProviders: groups.map(group => group.id),
+      groups,
+      failures: [],
     }
   }
 
