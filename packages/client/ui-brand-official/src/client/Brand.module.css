@@ -1,0 +1,7 @@
+.mark {
+  display: block;
+  flex: none;
+  filter: brightness(0) invert(1);
+  mix-blend-mode: difference;
+  object-fit: contain;
+}

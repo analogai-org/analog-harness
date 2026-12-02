@@ -29,7 +29,7 @@ kind: "package-reference"
 
 Chat 模型选择使用 Chat 目录的 `roles` 字段返回的类别归属。路由响应包含已选的操作、战术和策略模型；更新请求可选操作模型，并要求提供战术与策略模型。
 
-Chat 使用模式 Remote 会修改 Chat 保存的免费或付费提供方权限，但不会重写已保存的付费路由。Chat 记忆 Remote 通过 Host 返回默认 Chat agent 的分页历史记录和流程。
+Chat 记忆 Remote 通过 Host 返回默认 Chat agent 的分页历史记录和流程，并保留供客户端视图展示的事件详情、流程版本历史和待启用进度。
 
 历史页与 follow opening 快照为每个持久 Session 事件携带一条 `{ type: 'event', event: SessionWireEvent }` record。Client 把每条已接受 record 保留为一个持久 `SessionEventLikeEntry`；Assistant token 边界保留在 `assistant/message` 或 `assistant/attempt` 的紧凑流内。工具参数、结果内容、失败信息和 `tool/result.data.meta` 原样通过；控制器不解析工具定义、不运行展示转换器，也不附加 UI 数据。
 

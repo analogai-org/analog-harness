@@ -1,0 +1,32 @@
+- article:
+  - text: v2
+  - strong: Run checks
+  - button "1 revisions" [expanded]
+  - text: Used 3 times
+  - time: Dec 1, 2026, 6:00 PM
+  - paragraph: Check the working tree before publishing.
+  - heading "Previous versions" [level=4]
+  - group:
+    - text: v1 · Run checks · Nov 30, 2026, 5:00 PM
+    - paragraph: Earlier procedure.
+    - heading "Steps" [level=4]
+    - list:
+      - listitem: List changed files.
+  - group:
+    - text: View procedure details
+    - paragraph: Check the working tree before publishing.
+    - heading "Trigger conditions" [level=4]
+    - list:
+      - listitem: Before publishing.
+    - heading "Steps" [level=4]
+    - list:
+      - listitem: Inspect changes.
+      - listitem: Run the focused checks.
+    - heading "Pitfalls" [level=4]
+    - list:
+      - listitem: Do not push without approval.
+    - heading "Guardrails" [level=4]
+    - list:
+      - listitem: Keep the change local.
+    - heading "Full procedure" [level=4]
+    - paragraph: Run focused checks first.

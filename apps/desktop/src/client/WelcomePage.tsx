@@ -481,7 +481,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     <>
       <div className="titlebar" aria-hidden="true" />
       <main className="welcome">
-        <img className="brand" src="assets/app-icon.png" alt="Harness" />
+        <img className="brand" src="assets/analog-logo.png" alt="Analog AI" />
 
         {step === 'entry' && (
           <>

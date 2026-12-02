@@ -37,6 +37,17 @@ function installBackend(openAIConnected = false) {
         { id: 'tactical-model', provider_id: 'openai-api', name: 'Tactical Model', parameter_size_b: 10, routing_eligible: true, roles: ['fast'] },
       ])
     }
+    if (path === '/v1/agents/default/models/sync') return Response.json({})
+    if (path === '/v1/model-routing-policy') return Response.json({
+      minimum_operational_size_b: 20, maximum_operational_size_b: 200,
+      minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000,
+      minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000,
+      intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true,
+      procedure_activation_threshold: 3,
+    })
+    if (path === '/v1/agents/default/models/routing-status') return Response.json({
+      operational: null, fast: null, reasoning: null,
+    })
     if (path === '/v1/providers/openai-api/models') return Response.json({ data: [{ id: 'openai-example' }] })
     if (path === '/v1/providers/anthropic-subscription/models') return Response.json({ data: [{ id: 'anthropic-example' }] })
     if (path === '/v1/auth/openai/status') return Response.json({ connected: openAIConnected, account_email: 'giorgi@analogai.net' })
@@ -110,6 +121,16 @@ function installSubscriptionBackend() {
 }
 
 describe('Chat model editor', () => {
+  it('shows numeric range endpoints without minimum or maximum labels', async () => {
+    installBackend()
+    const { container } = render(<ModelsSection t={key => en[key]} />)
+    await screen.findByText('OpenAI API')
+    await waitFor(() => expect(container.querySelectorAll('[class*="dualSliderLabels"] span')).toHaveLength(6))
+    const values = Array.from(container.querySelectorAll('[class*="dualSliderLabels"] span'), node => node.textContent)
+    expect(values).toEqual(['20B', '200B', '200B', '1T', '200B', '1T'])
+    expect(values.join(' ')).not.toMatch(/minimum|maximum/i)
+  })
+
   it('saves the ID selected from the provider catalog when adding a model', async () => {
     const writes = installBackend()
     render(<ModelsSection t={key => en[key]} />)

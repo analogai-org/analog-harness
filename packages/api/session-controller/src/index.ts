@@ -58,8 +58,6 @@ import type {
   SessionSelectModelValue,
   SessionSelectChatModelsRequest,
   SessionSelectChatModelsValue,
-  SessionSetChatUsageModeRequest,
-  SessionSetChatUsageModeValue,
   ChatMemoryPageRequest,
   ChatMemoryPage,
   ChatHistoryItem,
@@ -307,17 +305,6 @@ export class SessionController extends TypertRemoteService {
   @Remote('selectChatModels')
   selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue> {
     return this.commands.selectChatModels(request)
-  }
-
-  /**
-   * Change Chat's request-cost mode while preserving the saved paid routes.
-   * @param request - the selected paid/free mode.
-   * @returns the mode accepted by Chat.
-   */
-  @Remote('setChatUsageMode')
-  async setChatUsageMode(request: SessionSetChatUsageModeRequest): Promise<SessionSetChatUsageModeValue> {
-    const accepted = await this.commands.setChatUsageMode(request.usageMode)
-    return { usageMode: accepted }
   }
 
   /**

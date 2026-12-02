@@ -1,5 +1,5 @@
 ---
-description: "在 official 构建中填充侧栏产品名称；供使用该客户端插件的用户与维护者阅读。"
+description: "在客户端侧栏中显示 Analog AI 标记与名称；供使用该客户端插件的用户与维护者阅读。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包会在 `official` 客户端构建中将中性产品名称填入侧边栏名称 slot。其他构建配置使用相同的外壳回退，因此各构建显示的身份一致。侧边栏标记保持空白，会话空白页只显示文字。本包没有运行时状态，也不会影响模型请求。
+本包会在所有客户端构建配置中将 Analog AI 标记与名称填入侧边栏。空白会话页仍只显示文字。本包没有运行时状态，也不会影响模型请求。
 
 ## 目录
 
@@ -25,11 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将本插件挂载到浏览器插件名单，并以 `official` profile 构建客户端，以注册侧边栏名称 occupant。
+将本插件挂载到浏览器插件名单，即可在侧边栏显示 Analog AI 标记。
 
-### 选择 profile
+### 各 profile 中的品牌显示
 
-`DSH_CLIENT_BUILD_PROFILE` 选择是否占用侧边栏名称 slot。`official` 构建显示与外壳回退相同的产品名称，并保持标记空白；其他值下两个 slot 均为空。所有 profile 的会话空白页都只显示文字。
+`DSH_CLIENT_BUILD_PROFILE` 不影响侧边栏品牌标记。本插件会在所有 profile 中注册标记与名称 occupant。所有 profile 的空白会话页都只显示文字。
 
 ### 替换品牌
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-侧边栏标记与名称 occupant 作为一组声明感知的注册安装。浏览器半部是 [`src/client/index.ts`](src/client/index.ts)；node 半部是一个空 Loader 座位。文档标题独立于这些 slot，并使用本地化的产品名称。
+侧边栏标记与名称 occupant 作为一组声明感知的注册安装。标记使用透明背景的 Analog AI 徽标图像，名称仍以文字显示。浏览器半部是 [`src/client/index.ts`](src/client/index.ts)；node 半部是一个空 Loader 座位。文档标题独立于这些 slot，并使用本地化的产品名称。
 
 </details>
 

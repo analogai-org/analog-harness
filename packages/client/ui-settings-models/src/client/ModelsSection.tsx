@@ -139,6 +139,7 @@ interface ModelRoutingPolicy {
   minimum_fast_size_b?: number
   reasoning_boundary_size_b?: number
   auto_cycle_models: boolean
+  procedure_activation_threshold: number
 }
 
 interface CurrentModel {
@@ -236,7 +237,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   const [presets, setPresets] = useState<ProviderPreset[]>(DEFAULT_PRESETS)
   const [models, setModels] = useState<ModelItem[]>([])
   const [routingStatus, setRoutingStatus] = useState<RoutingStatus>({ fast: null, reasoning: null, operational: null })
-  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 20, minimum_tactical_size_b: 200, minimum_strategist_size_b: 200, maximum_operational_size_b: 200, maximum_tactical_size_b: 1000, maximum_strategist_size_b: 1000, intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true })
+  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 20, minimum_tactical_size_b: 200, minimum_strategist_size_b: 200, maximum_operational_size_b: 200, maximum_tactical_size_b: 1000, maximum_strategist_size_b: 1000, intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true, procedure_activation_threshold: 3 })
   const [loading, setLoading] = useState<boolean>(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -341,6 +342,10 @@ export function ModelsSection(_props?: ModelsSectionProps) {
             intelligence_level: policy.intelligence_level === 'fastest' || policy.intelligence_level === 'balanced' || policy.intelligence_level === 'smartest' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'fastest',
             auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : true,
             auto_cycle_models: typeof policy.auto_cycle_models === 'boolean' ? policy.auto_cycle_models : true,
+            procedure_activation_threshold: typeof policy.procedure_activation_threshold === 'number'
+              && Number.isInteger(policy.procedure_activation_threshold)
+              && policy.procedure_activation_threshold >= 1 && policy.procedure_activation_threshold <= 20
+              ? policy.procedure_activation_threshold : 3,
           })
         }
       }
@@ -699,6 +704,11 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       setErrorMsg(t('modelsRangeMustBeMonotonic'))
       return
     }
+    if (!Number.isInteger(next.procedure_activation_threshold)
+      || next.procedure_activation_threshold < 1 || next.procedure_activation_threshold > 20) {
+      setErrorMsg(t('procedureActivationThresholdInvalid'))
+      return
+    }
     setRoutingPolicy(next)
     const response = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
@@ -945,6 +955,27 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               onChange={(auto_cycle_models) => { void updateRoutingPolicy({ ...routingPolicy, auto_cycle_models }) }}
             />
           </div>
+          <div className={styles.routingToggleRow}>
+            <div>
+              <strong>{t('procedureActivationThreshold')}</strong>
+              <span className={styles.sectionSubtitle}>{t('procedureActivationThresholdHint')}</span>
+            </div>
+            <select
+              className={styles.intelligenceSelect}
+              aria-label={t('procedureActivationThreshold')}
+              value={routingPolicy.procedure_activation_threshold}
+              onChange={event => {
+                void updateRoutingPolicy({
+                  ...routingPolicy,
+                  procedure_activation_threshold: Number(event.target.value),
+                })
+              }}
+            >
+              {Array.from({ length: 20 }, (_unused, index) => index + 1).map(count => (
+                <option value={count} key={count}>{t('procedureActivationThresholdTimes', { count: String(count) })}</option>
+              ))}
+            </select>
+          </div>
           <div className={styles.thresholdSliders}>
             <label className={styles.thresholdControl}>
               <span>{t('modelsOperationalMinimum')}</span>
@@ -954,8 +985,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
                   <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="1000" step="1" value={routingPolicy.maximum_operational_size_b} onChange={event => changeRange('operational', 'maximum', Number(event.target.value))} />
                 </div>
                 <div className={styles.dualSliderLabels}>
-                  <span style={{ left: `${routingPolicy.minimum_operational_size_b / 1000 * 100}%` }}>{t('modelsMinimum')} {formatParameterSize(routingPolicy.minimum_operational_size_b)}</span>
-                  <span style={{ left: `${routingPolicy.maximum_operational_size_b / 1000 * 100}%` }}>{t('modelsMaximum')} {formatParameterSize(routingPolicy.maximum_operational_size_b)}</span>
+                  <span aria-hidden="true">{formatParameterSize(routingPolicy.minimum_operational_size_b)}</span>
+                  <span aria-hidden="true">{formatParameterSize(routingPolicy.maximum_operational_size_b)}</span>
                 </div>
               </div>
             </label>
@@ -967,8 +998,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
                   <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="5000" step="1" value={routingPolicy.maximum_tactical_size_b} onChange={event => changeRange('tactical', 'maximum', Number(event.target.value))} />
                 </div>
                 <div className={styles.dualSliderLabels}>
-                  <span style={{ left: `${routingPolicy.minimum_tactical_size_b / 5000 * 100}%` }}>{t('modelsMinimum')} {formatParameterSize(routingPolicy.minimum_tactical_size_b)}</span>
-                  <span style={{ left: `${routingPolicy.maximum_tactical_size_b / 5000 * 100}%` }}>{t('modelsMaximum')} {formatParameterSize(routingPolicy.maximum_tactical_size_b)}</span>
+                  <span aria-hidden="true">{formatParameterSize(routingPolicy.minimum_tactical_size_b)}</span>
+                  <span aria-hidden="true">{formatParameterSize(routingPolicy.maximum_tactical_size_b)}</span>
                 </div>
               </div>
             </label>
@@ -980,8 +1011,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
                   <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.maximum_strategist_size_b} onChange={event => changeRange('strategist', 'maximum', Number(event.target.value))} />
                 </div>
                 <div className={styles.dualSliderLabels}>
-                  <span style={{ left: `${routingPolicy.minimum_strategist_size_b / 10000 * 100}%` }}>{t('modelsMinimum')} {formatParameterSize(routingPolicy.minimum_strategist_size_b)}</span>
-                  <span style={{ left: `${routingPolicy.maximum_strategist_size_b / 10000 * 100}%` }}>{t('modelsMaximum')} {formatParameterSize(routingPolicy.maximum_strategist_size_b)}</span>
+                  <span aria-hidden="true">{formatParameterSize(routingPolicy.minimum_strategist_size_b)}</span>
+                  <span aria-hidden="true">{formatParameterSize(routingPolicy.maximum_strategist_size_b)}</span>
                 </div>
               </div>
             </label>

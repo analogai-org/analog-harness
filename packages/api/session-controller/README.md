@@ -29,7 +29,7 @@ Desktop analytics follows the [product collection policy](../../client/product-a
 
 Chat model selection uses the category memberships returned in the Chat catalog’s `roles` field. Its route response includes the selected operational, tactical, and strategist models; the route update accepts an optional operational model with the required tactical and strategist selections.
 
-The Chat usage-mode Remote changes Chat's persisted Free or Paid provider allowance without rewriting saved paid routes. The Chat memory Remotes return paginated history and procedure records from the default Chat agent through the Host.
+The Chat memory Remotes return paginated history and procedure records from the default Chat agent through the Host, preserving event details, procedure version history, and pending activation progress for client views.
 
 History pages and follow opening snapshots carry one `{ type: 'event', event: SessionWireEvent }` record per durable Session event. The Client retains each accepted record as one durable `SessionEventLikeEntry`; Assistant token boundaries remain inside the compact stream on `assistant/message` or `assistant/attempt`. Tool arguments, result content, failures, and `tool/result.data.meta` pass through unchanged; the controller does not resolve a Tool definition, run a presenter, or attach UI data.
 

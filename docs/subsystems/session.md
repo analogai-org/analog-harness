@@ -834,6 +834,20 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
 @Remote('selectChatModels') selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue>
 
 /**
+ * Read one page of global Chat memory events through the Host.
+ * @param request - page size and offset.
+ * @returns normalized history rows.
+ */
+@Remote('readChatHistory') readChatHistory(request: ChatMemoryPageRequest): Promise<ChatMemoryPage<ChatHistoryItem>>
+
+/**
+ * Read one page of saved Chat procedures through the Host.
+ * @param request - page size and offset.
+ * @returns normalized procedure rows.
+ */
+@Remote('readChatProcedures') readChatProcedures(request: ChatMemoryPageRequest): Promise<ChatMemoryPage<ChatProcedureItem>>
+
+/**
  * Keep Chat model configuration unchanged; other deployments may initialize an account default after login.
  * @returns without a Harness model write for Chat, otherwise after default initialization or retention.
  */
@@ -953,7 +967,7 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
 @Remote({ mode: 'stream' }) control(signal: AbortSignal): AsyncIterable<SessionControlFrame>
 ```
 
-Types: [SessionId](core.md) · [SessionInspection](persistence.md) · [SessionSearchRequest](session-query.md)
+Types: [ChatHistoryItem](../../packages/api/session-controller/README.md) · [ChatMemoryPage](../../packages/api/session-controller/README.md) · [ChatMemoryPageRequest](../../packages/api/session-controller/README.md) · [ChatProcedureItem](../../packages/api/session-controller/README.md) · [SessionId](core.md) · [SessionInspection](persistence.md) · [SessionSearchRequest](session-query.md)
 
 Source: [`packages/api/session-controller/src/index.ts`](../../packages/api/session-controller/src/index.ts)
 
@@ -1298,20 +1312,4 @@ Awaited parallel durability checkpoint: every listener runs and the caller await
 Types: [Scoped](scope.md)
 
 Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
-
-<a id="sessionmodel-catalog-invalidated--emit"></a>
-
-#### `session/model-catalog-invalidated` — emit
-
-A client edit committed to Chat's models or task allocations.
-
-```ts cordis-catalog
-/**
- * A client edit committed to Chat's models or task allocations.
- * @mode emit
- */
-'session/model-catalog-invalidated'(): void
-```
-
-Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
 <!-- END GENERATED cordis-surface -->

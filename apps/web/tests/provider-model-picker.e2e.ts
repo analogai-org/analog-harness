@@ -29,9 +29,15 @@ describe('web e2e: provider model suggestions with a manually editable ID', () =
   const saved: Record<string, unknown>[] = []
   const unexpected: string[] = []
   const taskModels = Object.fromEntries([
-    'preprocessing', 'srl', 'qa_synthesis', 'agent_execution', 'memory_summarization',
+    'preprocessing', 'srl', 'qa_synthesis', 'agent_execution_easy', 'agent_execution_moderate',
+    'agent_execution_hard', 'skill_execution', 'memory_summarization',
     'procedural_memory_summarization', 'procedural_memory_consolidation', 'turn_classification',
-  ].map(task => [task, { task_type: task, model_type: task === 'agent_execution' ? 'reasoning' : 'fast' }]))
+  ].map(task => [task, {
+    task_type: task,
+    model_type: task === 'agent_execution_hard' || task === 'procedural_memory_consolidation' ? 'reasoning'
+      : task === 'agent_execution_moderate' || task === 'skill_execution' || task === 'srl' || task === 'turn_classification' ? 'fast'
+        : 'operational',
+  }]))
 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
@@ -56,6 +62,17 @@ describe('web e2e: provider model suggestions with a manually editable ID', () =
       if (method === 'GET' && path === '/v1/agents') response = [{ id: 'default', name: 'Fixture Agent' }]
       else if (method === 'GET' && path === '/v1/providers') response = PROVIDERS
       else if (method === 'GET' && path === '/v1/agents/default/models') response = models
+      else if (method === 'POST' && path === '/v1/agents/default/models/sync') response = { status: 'success' }
+      else if (method === 'GET' && path === '/v1/model-routing-policy') response = {
+        minimum_operational_size_b: 20, maximum_operational_size_b: 200,
+        minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000,
+        minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000,
+        intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true,
+        procedure_activation_threshold: 3,
+      }
+      else if (method === 'GET' && path === '/v1/agents/default/models/routing-status') response = {
+        operational: null, fast: null, reasoning: null,
+      }
       else if (method === 'GET' && path === '/v1/agents/default/task-models') response = taskModels
       else if (method === 'PUT' && path.startsWith('/v1/agents/default/task-models/')) {
         const task = path.split('/').at(-1)!
@@ -86,6 +103,10 @@ describe('web e2e: provider model suggestions with a manually editable ID', () =
     })
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
+    const welcome = page.getByRole('dialog', { name: 'Welcome' })
+    if (await welcome.count() > 0) await welcome.getByRole('button', { name: 'Continue', exact: true }).click()
+    const configureLater = page.getByRole('dialog').getByRole('button', { name: 'Configure later', exact: true })
+    if (await configureLater.count() > 0) await configureLater.click()
   })
 
   afterAll(async () => {
@@ -101,20 +122,16 @@ describe('web e2e: provider model suggestions with a manually editable ID', () =
     await settings.getByText('Anthropic API', { exact: true }).waitFor()
     expect(await settings.getByText('OpenAI Subscription (Codex)', { exact: true }).count()).toBe(1)
     expect(await settings.getByText('Anthropic Subscription (Claude Code)', { exact: true }).count()).toBe(1)
-    const openReasoning = async (): Promise<void> => {
-      await settings.getByText('Reasoning Model', { exact: true }).locator('..')
-        .getByRole('button', { name: 'Edit', exact: true }).click()
-    }
-    await openReasoning()
-    const dialog = page.getByRole('dialog', { name: 'Edit Reasoning Model', exact: true })
+    await settings.getByRole('button', { name: '+ Add Model', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add Model', exact: true })
     const input = dialog.getByRole('textbox', { name: 'Model ID', exact: true })
     const catalog = dialog.getByRole('combobox', { name: 'Available models', exact: true })
-    const provider = dialog.getByRole('combobox').first()
+    const provider = dialog.getByRole('combobox', { name: 'Provider', exact: true })
     await catalog.getByRole('option', { name: 'Fixture OpenAI model (fixture/openai-v1)', exact: true }).waitFor({ state: 'attached' })
     await catalog.selectOption('fixture/openai-v1')
     expect(await input.inputValue()).toBe('fixture/openai-v1')
     await compareOrRefreshGolden(join(EXPECTED, 'listed-model.expected.md'), await captureStableAria(
-      page, '[role="dialog"][aria-label="Edit Reasoning Model"]', scaffold.workspaceCwd,
+      page, '[role="dialog"][aria-label="Add Model"]', scaffold.workspaceCwd,
     ), MODE)
 
     await input.fill(CUSTOM_MODEL)
@@ -128,7 +145,7 @@ describe('web e2e: provider model suggestions with a manually editable ID', () =
       'OpenAI API', 'Anthropic API', 'OpenAI Subscription (Codex)', 'Anthropic Subscription (Claude Code)',
     ])
     await compareOrRefreshGolden(join(EXPECTED, 'custom-provider.expected.md'), await captureStableAria(
-      page, '[role="dialog"][aria-label="Edit Reasoning Model"]', scaffold.workspaceCwd,
+      page, '[role="dialog"][aria-label="Add Model"]', scaffold.workspaceCwd,
     ), MODE)
 
     await dialog.getByRole('button', { name: 'Save Model', exact: true }).click()
@@ -136,18 +153,17 @@ describe('web e2e: provider model suggestions with a manually editable ID', () =
     await expect.poll(() => saved.length).toBe(1)
     expect(saved[0]).toMatchObject({ name: CUSTOM_MODEL, model_name: CUSTOM_MODEL, provider_id: 'anthropic-api' })
     await settings.getByText(CUSTOM_MODEL, { exact: true }).waitFor()
-    await openReasoning()
-    await catalog.getByRole('option', { name: 'Fixture Anthropic model (fixture/anthropic-v1)', exact: true }).waitFor({ state: 'attached' })
-    expect(await input.inputValue()).toBe(CUSTOM_MODEL)
-    expect(await provider.inputValue()).toBe('anthropic-api')
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     const allocations = settings.getByRole('region', { name: 'Task Model Allocation', exact: true })
-    const main = allocations.getByRole('combobox', { name: 'Agent Execution', exact: true })
-    await expect.poll(() => main.inputValue()).toBe('reasoning')
-    expect(await allocations.getByRole('combobox').count()).toBe(8)
-    await main.selectOption('fast')
+    const easy = allocations.getByRole('combobox', { name: 'Easy task request', exact: true })
+    await expect.poll(() => easy.inputValue()).toBe('operational')
+    expect(await allocations.getByRole('combobox').count()).toBe(11)
+    expect(await allocations.locator('h4').allTextContents()).toEqual(['Execution', 'Memory', 'Pre/Postprocessing'])
+    const qa = allocations.getByRole('combobox', { name: 'QA Synthesis', exact: true })
+    expect(await qa.evaluate(element => element.closest('[class*="taskGroup"]')?.querySelector('h4')?.textContent))
+      .toBe('Pre/Postprocessing')
+    await easy.selectOption('reasoning')
     await allocations.getByText('Saved', { exact: true }).waitFor()
-    expect(taskModels['agent_execution']?.model_type).toBe('fast')
+    expect(taskModels['agent_execution_easy']?.model_type).toBe('reasoning')
     const srl = allocations.getByRole('combobox', { name: 'Semantic Role Labeling (SRL)', exact: true })
     await srl.selectOption('reasoning')
     await allocations.getByText('Saved', { exact: true }).waitFor()

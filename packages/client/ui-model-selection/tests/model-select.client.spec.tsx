@@ -985,6 +985,29 @@ it('edits Chat model routes and agent intelligence in separate dialogs', async (
   })
 })
 
+it('does not show Free or Paid usage controls for Chat routing', () => {
+  const route = { provider: 'chat-provider', model: 'chat-model', name: 'Chat model', parameterSizeB: 10 }
+  const chatRoutes = {
+    tactical: [route],
+    strategist: [route],
+    selectedTactical: route,
+    selectedStrategist: route,
+    currentTactical: null,
+    currentStrategist: null,
+  } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
+  const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
+  render(<ModelSelect
+    locked={false}
+    available
+    directory={directory}
+    load={vi.fn()}
+    select={vi.fn()}
+    t={t}
+  />)
+  expect(screen.queryByText('Free')).toBeNull()
+  expect(screen.queryByText('Paid')).toBeNull()
+})
+
 it('strips provider prefixes from Chat model labels', () => {
   const chatRoutes = {
     tactical: [{ provider: 'nvidia', model: 'nvidia/meta/llama-3.1-8b-instruct', name: 'nvidia/meta/llama-3.1-8b-instruct' }],

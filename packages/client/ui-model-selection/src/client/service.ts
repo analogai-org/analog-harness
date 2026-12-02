@@ -25,6 +25,14 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     modelDirectories: ModelDirectoryResolver
   }
+
+  interface Events {
+    /**
+     * A client edit committed to Chat's models or task allocations.
+     * @mode emit
+     */
+    'session/model-catalog-invalidated'(): void
+  }
 }
 
 /** Live mutable state in one holder (service methods run behind the caller-ctx tracker). */

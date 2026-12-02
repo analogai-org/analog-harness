@@ -6,45 +6,6 @@
   gap: 2px;
 }
 
-.usageMode {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 1px;
-  padding: 2px;
-  border: 1px solid var(--dsw-alias-border-subtle);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
-}
-
-.usageModeButton {
-  min-height: 22px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: calc(var(--dsw-radius-sm) - 2px);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: 11px;
-  line-height: 16px;
-  cursor: pointer;
-}
-
-.usageModeButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.usageModeButtonSelected {
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsw-elevation-stroke);
-}
-
-.usageModeButton:disabled {
-  color: var(--dsw-alias-label-dimmed);
-  cursor: default;
-}
-
 .editTriggerBtn {
   display: flex;
   align-items: center;

@@ -40,11 +40,11 @@ describe('official browser-brand plugin', () => {
     expect(inject).toEqual(['slots'])
   })
 
-  it('leaves every slot empty outside the official build profile', async () => {
+  it('fills the sidebar logo slots in local builds', async () => {
     vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'local')
     const subject = await bench()
     await subject.ctx.plugin({ inject: [...inject], apply }).await()
-    for (const hole of HOLES) expect(subject.slots.entries(hole)).toHaveLength(0)
+    for (const hole of HOLES) expect(subject.slots.entries(hole)).toHaveLength(1)
   })
 
   it('fills declarations before or after apply and removes every occupant on teardown', async () => {
@@ -78,12 +78,17 @@ describe('official browser-brand plugin', () => {
     expect(subject.slots.entries(HERO_HOLE)).toHaveLength(0)
   })
 
-  it('renders the shared product name and leaves the mark empty', () => {
+  it('renders the Analog AI wordmark and mark', () => {
     const name = render(<OfficialBrandName />)
-    expect(name.getByText('Harness')).toBeTruthy()
+    expect(name.getByText('Analog AI')).toBeTruthy()
     name.unmount()
 
     const mark = render(<OfficialBrandMark size={34} />)
-    expect(mark.container.firstChild).toBeNull()
+    const image = mark.container.querySelector('img')
+    expect(image?.getAttribute('src')).toBeTruthy()
+    expect(image?.getAttribute('width')).toBe('34')
+    expect(image?.getAttribute('height')).toBe('34')
+    expect(image?.getAttribute('alt')).toBe('')
+    expect(image?.getAttribute('aria-hidden')).toBe('true')
   })
 })

@@ -187,9 +187,6 @@ export function apply(ctx: ClientContext): void {
           selectChatRoutes: (routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean) => available
             ? directory.selectChatRoutes(routes, autoCycleModels, intelligenceLevel, autoIntelligence)
             : Promise.resolve(undefined),
-          setChatUsageMode: (usageMode) => available
-            ? directory.setChatUsageMode(usageMode)
-            : Promise.resolve(undefined),
         }
       },
     }, ModelSelect))

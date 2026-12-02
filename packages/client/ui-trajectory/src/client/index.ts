@@ -42,8 +42,8 @@ export type {
   UseTrajectory,
 } from './trajectory-contract.ts'
 
-/** Required services: the conversation slot, registries, ordinary Session paging, and the locale service. */
-export const inject = ['slots', 'sessions', 'uiSession', 'uiConversation', 'remote.session', 'locale']
+/** Required services: the conversation slot, registries, Session paging, Chat memory pages, and locale dictionaries. */
+export const inject = ['slots', 'sessions', 'uiSession', 'uiConversation', 'remote', 'remote.session', 'locale']
 
 /**
  * Client plugin body: register the trajectory view tab. The registration

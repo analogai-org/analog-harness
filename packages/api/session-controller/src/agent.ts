@@ -325,7 +325,7 @@ export class ApiSessionAgentController {
     }
     agent.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
       const chat = await readChatModels()
-      if (chat !== null) picked = {
+      if (chat !== null) picked = chat.activeRoute === null ? undefined : {
         provider: chat.activeRoute.provider,
         model: chat.activeRoute.model,
       }

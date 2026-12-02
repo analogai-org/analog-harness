@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import type {
-  ChatModelRouteSelection, ChatModelUsageMode, ModelSelection, ModelReasoning,
+  ChatModelRouteSelection, ModelSelection, ModelReasoning,
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
@@ -53,7 +53,7 @@ function displayModelName(model: string): string {
 }
 
 export function ModelSelect(
-  { locked, available, directory, load, select, selectChatRoutes, setChatUsageMode, t }:
+  { locked, available, directory, load, select, selectChatRoutes, t }:
   ModelSelectInjected & { locked?: boolean } & PropsLocale<'model'>,
 ) {
   const state = useSyncExternalStore(
@@ -94,8 +94,11 @@ export function ModelSelect(
   const selectedOperational = chatRoutes?.selectedOperational ?? operationalRoutes[0]
   const selectedTactical = chatRoutes?.selectedTactical ?? chatRoutes?.tactical[0]
   const selectedStrategist = chatRoutes?.selectedStrategist ?? chatRoutes?.strategist[0]
+  const hasRequiredChatRoutes = selectedTactical !== undefined && selectedStrategist !== undefined
+  const canSaveChatRoutes = chatDraft !== null && selectChatRoutes !== undefined && chatRoutes !== undefined
+    && chatRoutes.tactical.some(route => routeKey(route.provider, route.model) === chatDraft.tactical)
+    && chatRoutes.strategist.some(route => routeKey(route.provider, route.model) === chatDraft.strategist)
   const intelligenceLevel = chatRoutes?.intelligenceLevel ?? 'fastest'
-  const usageMode = chatRoutes?.usageMode ?? 'paid'
 
   const choices = useMemo(() => groups.flatMap(group =>
     group.models.map(model => ({
@@ -434,27 +437,6 @@ export function ModelSelect(
     }).finally(() => { setChatSaving(false) })
   }
 
-  const chooseUsageMode = (nextMode: ChatModelUsageMode): void => {
-    if (chatRoutes === undefined || setChatUsageMode === undefined || nextMode === usageMode) return
-    setChatSaving(true)
-    void setChatUsageMode(nextMode).then(result => {
-      if (result === undefined || result.ok) return
-      toastSeq.current += 1
-      setToast({
-        seq: toastSeq.current,
-        text: result.error.code === 'session/writer-held'
-          ? t('error.sessionInUse')
-          : t('error.action', { message: `${result.error.code}: ${result.error.message}` }),
-      })
-    }).catch((error: unknown) => {
-      toastSeq.current += 1
-      setToast({
-        seq: toastSeq.current,
-        text: t('error.action', { message: error instanceof Error ? error.message : String(error) }),
-      })
-    }).finally(() => { setChatSaving(false) })
-  }
-
   const saveChatIntelligence = (): void => {
     if (intelligenceDraft === null || selectChatRoutes === undefined || chatRoutes === undefined
       || selectedTactical === undefined || selectedStrategist === undefined) return
@@ -521,7 +503,7 @@ export function ModelSelect(
   }
 
   const waiting = state.current === null && state.status === 'loading'
-  const unavailable = state.current === null
+  const unavailable = !chatMode && state.current === null
     && (state.status === 'error' || (state.status === 'ready' && state.groups.length === 0))
   const modelName = currentChoice?.model.name
     ?? (state.current === null ? undefined : state.current.model)
@@ -533,7 +515,9 @@ export function ModelSelect(
     : chatMode
       ? chatRoutes === undefined
         ? t('chat.unavailable')
-        : `${displayModelName(selectedTactical?.name ?? t('chat.unavailable'))}/${displayModelName(selectedStrategist?.name ?? t('chat.unavailable'))}`
+        : !hasRequiredChatRoutes
+          ? t('trigger.fallback')
+          : `${displayModelName(selectedTactical.name)}/${displayModelName(selectedStrategist.name)}`
       : waiting
         ? t('trigger.loading')
         : (modelName ?? t('trigger.fallback'))
@@ -543,11 +527,13 @@ export function ModelSelect(
     : chatMode
       ? chatRoutes === undefined
         ? t('trigger.chatUnavailableAria')
-        : t('trigger.chatAria', {
-          tactical: displayModelName(selectedTactical?.name ?? t('chat.unavailable')),
-          strategist: displayModelName(selectedStrategist?.name ?? t('chat.unavailable')),
-          intelligence: intelligenceLabel,
-        })
+        : !hasRequiredChatRoutes
+          ? t('trigger.selectAria')
+          : t('trigger.chatAria', {
+            tactical: displayModelName(selectedTactical.name),
+            strategist: displayModelName(selectedStrategist.name),
+            intelligence: intelligenceLabel,
+          })
       : waiting
         ? t('trigger.loading')
         : state.current === null
@@ -606,23 +592,6 @@ export function ModelSelect(
       </button>
 
       {chatMode && chatRoutes !== undefined && (
-        <div className={css.usageMode} role="group" aria-label={t('chat.usageMode')}>
-          {(['free', 'paid'] as const).map(mode => (
-            <button
-              key={mode}
-              type="button"
-              className={clsx(css.usageModeButton, usageMode === mode && css.usageModeButtonSelected)}
-              aria-pressed={usageMode === mode}
-              disabled={locked || busy || chatSaving || setChatUsageMode === undefined}
-              onClick={() => { chooseUsageMode(mode) }}
-            >
-              {t(`chat.${mode}`)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {chatMode && chatRoutes !== undefined && (
         <button
           ref={intelligenceTriggerRef}
           type="button"
@@ -648,10 +617,13 @@ export function ModelSelect(
           footer={(
             <>
               <Button variant="outline" onClick={() => { closeChatDialog(true) }} disabled={chatSaving}>{t('chat.cancel')}</Button>
-              <Button variant="primary" onClick={saveChatRoutes} disabled={chatSaving || chatDraft === null} aria-busy={chatSaving}>{t('chat.save')}</Button>
+              <Button variant="primary" onClick={saveChatRoutes} disabled={chatSaving || !canSaveChatRoutes} aria-busy={chatSaving}>{t('chat.save')}</Button>
             </>
           )}
         >
+          {chatRoutes.tactical.length === 0 || chatRoutes.strategist.length === 0
+            ? <p className={css.intelligenceHint}>{t('chat.noModels')}</p>
+            : null}
           <div className={css.chatFields}>
             <label className={css.chatField}>
               <span>{t('chat.operational')}</span>
@@ -680,6 +652,7 @@ export function ModelSelect(
                 {chatRoutes.tactical.map(route => (
                   <option key={routeKey(route.provider, route.model)} value={routeKey(route.provider, route.model)}>{displayModelName(route.name)}</option>
                 ))}
+                {chatRoutes.tactical.length === 0 && <option value="">{t('chat.noEligibleModels')}</option>}
               </select>
             </label>
             <label className={css.chatField}>
@@ -694,6 +667,7 @@ export function ModelSelect(
                 {chatRoutes.strategist.map(route => (
                   <option key={routeKey(route.provider, route.model)} value={routeKey(route.provider, route.model)}>{displayModelName(route.name)}</option>
                 ))}
+                {chatRoutes.strategist.length === 0 && <option value="">{t('chat.noEligibleModels')}</option>}
               </select>
             </label>
           </div>

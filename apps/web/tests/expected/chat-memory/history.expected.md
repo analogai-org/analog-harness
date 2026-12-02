@@ -1,0 +1,13 @@
+- article:
+  - text: Agent Response fixture/model
+  - time: Dec 1, 2026, 8:00 PM
+  - paragraph:
+    - text: The
+    - strong: file
+    - text: is ready.
+  - group:
+    - text: "Tool call: read_file"
+    - strong: Arguments
+    - text: "{\"path\":\"a.txt\"}"
+    - strong: Result
+    - text: worktree file contents

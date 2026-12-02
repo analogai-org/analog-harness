@@ -1,43 +1,72 @@
 - region "Task Model Allocation":
   - heading "Task Model Allocation" [level=3]
-  - paragraph: Choose the Reasoning or Fast model for each task stage. Agent Execution sets the main chat model.
-  - text: Preprocessing Background tasks and untracked model calls.
-  - combobox "Preprocessing":
-    - option "Reasoning"
-    - option "Fast" [selected]
+  - paragraph: The classifier routes each request by effort. Choose a model class for easy, moderate, and hard requests, plus a model for matched routine skills.
+  - heading "Execution" [level=4]
+  - text: Easy task request Used when the classifier selects an operational approach for a routine request.
+  - combobox "Easy task request":
+    - option "Operational"
+    - option "Tactical"
+    - option "Strategist" [selected]
   - status
-  - text: Semantic Role Labeling (SRL) Semantic role labeling during memory ingestion.
-  - combobox "Semantic Role Labeling (SRL)":
-    - option "Reasoning" [selected]
-    - option "Fast"
-  - status: Saved
-  - text: QA Synthesis Synthesize answers from semantic memory.
-  - combobox "QA Synthesis":
-    - option "Reasoning"
-    - option "Fast" [selected]
+  - text: Moderate task request Used when the classifier selects a tactical approach that needs several steps or planning.
+  - combobox "Moderate task request":
+    - option "Operational"
+    - option "Tactical" [selected]
+    - option "Strategist"
   - status
-  - text: Agent Execution Main model for direct agent responses and execution.
-  - combobox "Agent Execution":
-    - option "Reasoning"
-    - option "Fast" [selected]
+  - text: Hard task request Used when the classifier selects a strategist approach for substantial planning or constraints.
+  - combobox "Hard task request":
+    - option "Operational"
+    - option "Tactical"
+    - option "Strategist" [selected]
   - status
-  - text: Memory Summarization Summarize episodic memory in the background.
+  - text: Skill Execution Runs a matched active procedure for a routine request. Tactical is the default.
+  - combobox "Skill Execution":
+    - option "Operational"
+    - option "Tactical" [selected]
+    - option "Strategist"
+  - status
+  - heading "Memory" [level=4]
+  - text: Memory Summarization Compresses episodic memory during background memory writes.
   - combobox "Memory Summarization":
-    - option "Reasoning"
-    - option "Fast" [selected]
+    - option "Operational" [selected]
+    - option "Tactical"
+    - option "Strategist"
   - status
-  - text: Procedural Memory Summarization Extract blueprints and summaries from tool trajectories.
+  - text: Procedural Memory Summarization Extracts a compact procedure blueprint from a completed tool trajectory.
   - combobox "Procedural Memory Summarization":
-    - option "Reasoning"
-    - option "Fast" [selected]
+    - option "Operational" [selected]
+    - option "Tactical"
+    - option "Strategist"
   - status
-  - text: Procedural Memory Consolidation Synthesize and review final procedures.
+  - text: Procedural Memory Consolidation Creates or updates a procedure from its reviewed blueprint.
   - combobox "Procedural Memory Consolidation":
-    - option "Reasoning"
-    - option "Fast" [selected]
+    - option "Operational"
+    - option "Tactical"
+    - option "Strategist" [selected]
   - status
-  - text: Turn Classification Classify the intent of each conversation turn.
+  - heading "Pre/Postprocessing" [level=4]
+  - text: QA Synthesis Builds an answer from relevant semantic-memory results.
+  - combobox "QA Synthesis":
+    - option "Operational" [selected]
+    - option "Tactical"
+    - option "Strategist"
+  - status
+  - text: Turn Classification Runs after memory lookup on each new request to classify intent and choose an operational, tactical, or strategist approach.
   - combobox "Turn Classification":
-    - option "Reasoning"
-    - option "Fast" [selected]
+    - option "Operational"
+    - option "Tactical" [selected]
+    - option "Strategist"
   - status
+  - text: Preprocessing Supporting calls in background and preprocessing or postprocessing stages.
+  - combobox "Preprocessing":
+    - option "Operational" [selected]
+    - option "Tactical"
+    - option "Strategist"
+  - status
+  - text: Semantic Role Labeling (SRL) Extracts semantic roles while new information enters memory.
+  - combobox "Semantic Role Labeling (SRL)":
+    - option "Operational"
+    - option "Tactical"
+    - option "Strategist" [selected]
+  - status: Saved

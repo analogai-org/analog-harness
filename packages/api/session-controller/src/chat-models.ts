@@ -1,6 +1,6 @@
 /** Read and update the local Chat service's main model through its task allocations. */
 import type {
-  ChatModelRoute, ChatModelRouteSelection, ChatModelRoutes, ChatModelUsageMode, ModelSelection,
+  ChatModelRoute, ChatModelRouteSelection, ChatModelRoutes, ModelSelection,
 } from './types.ts'
 
 interface ChatModel {
@@ -10,7 +10,6 @@ interface ChatModel {
   type: 'operational' | 'reasoning' | 'fast'
   roles: readonly ('operational' | 'reasoning' | 'fast')[]
   parameterSizeB?: number
-  freeOnly: boolean
 }
 
 /** Synthetic provider id used by the composer for Chat routing choices. */
@@ -31,15 +30,14 @@ interface ChatModels {
   origin: string
   models: ChatModel[]
   /** The two user-facing routing choices exposed by the composer. */
-  active: ModelSelection
+  active: ModelSelection | null
   /** The concrete provider/model route used by the Agent runtime. */
-  activeRoute: ModelSelection
+  activeRoute: ModelSelection | null
   routes: Partial<Record<'operational' | 'fast' | 'reasoning', ModelSelection>>
   chatRoutes: ChatModelRoutes
   autoCycleModels: boolean
   intelligenceLevel: 'fastest' | 'balanced' | 'smartest' | 'custom'
   autoIntelligence: boolean
-  usageMode: ChatModelUsageMode
 }
 
 function routingSelection(type: 'operational' | 'fast' | 'reasoning'): ModelSelection {
@@ -67,7 +65,6 @@ function routeView(model: ChatModel): ChatModelRoute {
   return {
     ...routeSelection(model),
     name: model.id,
-    freeOnly: model.freeOnly,
     ...(model.parameterSizeB === undefined ? {} : { parameterSizeB: model.parameterSizeB }),
   }
 }
@@ -112,11 +109,9 @@ export async function readChatModels(): Promise<ChatModels | null> {
           providerId,
           type: entry.type,
           roles,
-          freeOnly: 'provider_free_only' in entry && entry.provider_free_only === true,
           ...(parameterSizeB === undefined ? {} : { parameterSizeB }),
         }
       })
-      if (models.length === 0) return null
       const tasksResponse = await fetch(`${origin}/v1/agents/default/task-models`, { signal: AbortSignal.timeout(1500) })
       if (!tasksResponse.ok) throw new Error('Could not read Chat task allocations')
       const tasks: unknown = await tasksResponse.json()
@@ -141,7 +136,6 @@ export async function readChatModels(): Promise<ChatModels | null> {
       const selectedOperational = selectedRoute(models, 'operational', configuredRoutes.operational)
       const selectedTactical = selectedRoute(models, 'fast', configuredRoutes.tactical)
       const selectedStrategist = selectedRoute(models, 'reasoning', configuredRoutes.strategist)
-      if (selectedTactical === null || selectedStrategist === null) throw new Error('Chat selected models are incomplete')
       const routingResponse = await fetch(`${origin}/v1/agents/default/models/routing-status`, { signal: AbortSignal.timeout(1500) })
       if (!routingResponse.ok) throw new Error('Could not read Chat current routes')
       const routingBody: unknown = await routingResponse.json()
@@ -153,28 +147,11 @@ export async function readChatModels(): Promise<ChatModels | null> {
         ? routingBody.intelligence_level : 'fastest'
       const autoIntelligence = 'auto_intelligence' in routingBody && typeof routingBody.auto_intelligence === 'boolean'
         ? routingBody.auto_intelligence : true
-      const usageMode: ChatModelUsageMode = 'usage_mode' in routingBody && routingBody.usage_mode === 'free' ? 'free' : 'paid'
-      const currentOperational = selectedRoute(models, 'operational', 'operational' in routingBody ? routingBody.operational : null)
       const currentTactical = selectedRoute(models, 'fast', 'fast' in routingBody ? routingBody.fast : null)
       const currentStrategist = selectedRoute(models, 'reasoning', 'reasoning' in routingBody ? routingBody.reasoning : null)
       const active = mainModelType === 'operational'
         ? selectedOperational ?? selectedTactical
         : mainModelType === 'reasoning' ? selectedStrategist : selectedTactical
-      const availableModels = usageMode === 'free' ? models.filter(model => model.freeOnly) : models
-      const visibleOperational = usageMode === 'free'
-        ? currentOperational ?? availableModels.find(model => model.roles.includes('operational')) ?? null
-        : selectedOperational
-      const visibleTactical = usageMode === 'free'
-        ? currentTactical ?? availableModels.find(model => model.roles.includes('fast')) ?? null
-        : selectedTactical
-      const visibleStrategist = usageMode === 'free'
-        ? currentStrategist ?? availableModels.find(model => model.roles.includes('reasoning')) ?? null
-        : selectedStrategist
-      const visibleActive = usageMode === 'free'
-        ? mainModelType === 'operational' ? visibleOperational
-          : mainModelType === 'reasoning' ? visibleStrategist : visibleTactical
-        : active
-      const effectiveActive = visibleActive ?? active
       const lastServedTactical = selectedRoute(
         models,
         'fast',
@@ -189,62 +166,43 @@ export async function readChatModels(): Promise<ChatModels | null> {
       )
       const routes: Partial<Record<'operational' | 'fast' | 'reasoning', ModelSelection>> = {}
       for (const type of ['operational', 'fast', 'reasoning'] as const) {
-        const route = type === 'operational' ? visibleOperational : type === 'fast' ? visibleTactical : visibleStrategist
+        const route = type === 'operational' ? selectedOperational : type === 'fast' ? selectedTactical : selectedStrategist
         if (route !== null) routes[type] = transportSelection(route)
       }
       return {
         origin,
         models,
-        active: routingSelection(chatRoleOf(effectiveActive.type)),
-        activeRoute: transportSelection(effectiveActive),
+        active: active === null ? null : routingSelection(chatRoleOf(active.type)),
+        activeRoute: active === null ? null : transportSelection(active),
         routes,
         chatRoutes: {
-          operational: availableModels.filter(model => model.roles.includes('operational')).map(routeView),
-          tactical: availableModels.filter(model => model.roles.includes('fast')).map(routeView),
-          strategist: availableModels.filter(model => model.roles.includes('reasoning')).map(routeView),
-          selectedOperational: visibleOperational === null ? null : routeView(visibleOperational),
-          selectedTactical: visibleTactical === null ? null : routeView(visibleTactical),
-          selectedStrategist: visibleStrategist === null ? null : routeView(visibleStrategist),
+          operational: models.filter(model => model.roles.includes('operational')).map(routeView),
+          tactical: models.filter(model => model.roles.includes('fast')).map(routeView),
+          strategist: models.filter(model => model.roles.includes('reasoning')).map(routeView),
+          selectedOperational: selectedOperational === null ? null : routeView(selectedOperational),
+          selectedTactical: selectedTactical === null ? null : routeView(selectedTactical),
+          selectedStrategist: selectedStrategist === null ? null : routeView(selectedStrategist),
           currentTactical: currentTactical === null
-            ? usageMode === 'free' ? null : routeView(selectedTactical)
+            ? selectedTactical === null ? null : routeView(selectedTactical)
             : routeView(currentTactical),
           currentStrategist: currentStrategist === null
-            ? usageMode === 'free' ? null : routeView(selectedStrategist)
+            ? selectedStrategist === null ? null : routeView(selectedStrategist)
             : routeView(currentStrategist),
           lastServedTactical: lastServedTactical === null ? null : routeView(lastServedTactical),
           lastServedStrategist: lastServedStrategist === null ? null : routeView(lastServedStrategist),
           autoCycleModels,
           intelligenceLevel,
           autoIntelligence,
-          usageMode,
         },
         autoCycleModels,
         intelligenceLevel,
         autoIntelligence,
-        usageMode,
       }
     } catch (_unavailableChatService) {
       // Both loopback names address the same local service; try the other address.
     }
   }
   return null
-}
-
-/**
- * Save Chat's paid or free provider allowance without changing paid route preferences.
- * @param usageMode - whether Chat may use paid providers.
- * @returns after Chat persists the selected request-cost mode.
- */
-export async function setChatUsageMode(usageMode: ChatModelUsageMode): Promise<void> {
-  const chat = await readChatModels()
-  if (chat === null) throw new Error('Chat model routing is unavailable')
-  const response = await fetch(`${chat.origin}/v1/model-usage-mode`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ usage_mode: usageMode }),
-    signal: AbortSignal.timeout(1500),
-  })
-  if (!response.ok) throw new Error('Could not save Chat model usage mode')
 }
 
 /**

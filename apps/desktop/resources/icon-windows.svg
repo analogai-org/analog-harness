@@ -1,17 +1,9 @@
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="tile" x1="48" y1="0" x2="976" y2="1024" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#4285F4"/>
-      <stop offset="1" stop-color="#1746B5"/>
-    </linearGradient>
-  </defs>
-  <rect width="1024" height="1024" rx="192" fill="url(#tile)"/>
-  <g id="tray-glyph">
-    <rect x="264" y="284" width="496" height="456" rx="56" fill="#FFFFFF" fill-opacity="0.12" stroke="#FFFFFF" stroke-width="40"/>
-    <path d="M284 400H740" stroke="#FFFFFF" stroke-width="40"/>
-    <circle cx="342" cy="344" r="15" fill="#FFFFFF"/>
-    <circle cx="394" cy="344" r="15" fill="#FFFFFF"/>
-    <circle cx="446" cy="344" r="15" fill="#FFFFFF"/>
-    <path d="M356 500H668M356 584H596" stroke="#FFFFFF" stroke-linecap="round" stroke-width="40"/>
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="#FBFBFB"/>
+  <g transform="translate(214 160) scale(20)" fill="none" stroke="#101114" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10.5 4.5H29L18.5 27.5H2L10.5 4.5Z"/>
+    <path d="M7 21.5C10.8 22.2 14.1 20.4 18.3 15.7L23.1 10"/>
+    <path d="M18.8 5.5V26.5"/>
   </g>
+  <text x="512" y="846" text-anchor="middle" fill="#101114" font-family="Montserrat, Arial, sans-serif" font-size="128">Analog AI</text>
 </svg>

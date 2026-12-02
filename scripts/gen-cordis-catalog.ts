@@ -266,6 +266,7 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
   'slash/input-consume-token': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
   'slash/input-insert-reference': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
   'slash/input-insert-text': 'client-face slash-input protocol — packages/client/ui-input-trigger/README.md owns the API',
+  'session/model-catalog-invalidated': 'client-face model catalog invalidation signal — packages/client/ui-model-selection/README.md owns the API',
   'slots/changed': 'client-face slot invalidation signal — packages/client/ui-renderer/README.md owns the API',
   'theme/change': 'client-face theme switch signal — packages/client/ui-theme/README.md owns the API',
 }
@@ -811,6 +812,10 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TypertPackageRecord: 'typert.md',
   TypertSchemaFilter: 'typert.md',
   TypertSchemaRecord: 'typert.md',
+  ChatHistoryItem: '../../packages/api/session-controller/README.md',
+  ChatMemoryPage: '../../packages/api/session-controller/README.md',
+  ChatMemoryPageRequest: '../../packages/api/session-controller/README.md',
+  ChatProcedureItem: '../../packages/api/session-controller/README.md',
 }
 
 /** TypeScript lib and pinned framework types with no repository-owned data page. */

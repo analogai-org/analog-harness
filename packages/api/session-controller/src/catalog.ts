@@ -38,9 +38,9 @@ export async function buildModelCatalog(
       }),
     }].filter(group => group.models.length > 0)
     return {
-      default: { ...chat.active },
+      default: chat.active === null ? { provider: '', model: '' } : { ...chat.active },
       chatMode: true,
-      active: { ...chat.active },
+      active: chat.active === null ? null : { ...chat.active },
       chatRoutes: chat.chatRoutes,
       routableProviders: groups.map(group => group.id),
       groups,

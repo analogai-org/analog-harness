@@ -4,12 +4,13 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
 import styles from './ModelsSection.module.css'
 
-const TASKS = [
-  'preprocessing', 'srl', 'qa_synthesis', 'agent_execution', 'memory_summarization',
-  'procedural_memory_summarization', 'procedural_memory_consolidation', 'turn_classification',
+const TASK_GROUPS = [
+  { key: 'execution', tasks: ['agent_execution_easy', 'agent_execution_moderate', 'agent_execution_hard', 'skill_execution'] },
+  { key: 'memory', tasks: ['memory_summarization', 'procedural_memory_summarization', 'procedural_memory_consolidation'] },
+  { key: 'preprocessing', tasks: ['qa_synthesis', 'turn_classification', 'preprocessing', 'srl'] },
 ] as const
-
-type Task = typeof TASKS[number]
+type Task = typeof TASK_GROUPS[number]['tasks'][number]
+const TASKS: readonly Task[] = TASK_GROUPS.flatMap(group => group.tasks)
 type ModelType = 'operational' | 'reasoning' | 'fast'
 type Allocations = Record<Task, ModelType>
 type State =
@@ -96,30 +97,37 @@ export function TaskModelAllocation({ agentId, t, onChanged }: {
     {state.kind === 'error' ? <div role="alert">
       {t('taskAllocationLoadFailed')}{' '}
       <Button variant="outline" onClick={() => { setRetry(value => value + 1) }}>{t('retry')}</Button>
-    </div> : <div className={styles.taskGrid} aria-busy={state.kind === 'loading' || state.pending !== null}>
-      {TASKS.map(task => <label className={styles.taskCard} key={task}>
-        <span className={styles.taskTitle}>{t(`task.${task}.label`)}</span>
-        <span className={styles.taskDescription}>{t(`task.${task}.description`)}</span>
-        <select className={styles.formSelect}
-          value={state.kind === 'ready' ? state.value[task] : ''}
-          disabled={state.kind !== 'ready' || state.pending !== null}
-          aria-label={t(`task.${task}.label`)}
-          onChange={(event) => {
-            const modelType = event.target.value === 'reasoning'
-              ? 'reasoning'
-              : event.target.value === 'operational' ? 'operational' : 'fast'
-            void save(task, modelType)
-          }}>
-          {state.kind === 'loading' && <option value="">{t('providerModelCatalogLoading')}</option>}
-          <option value="operational">{t('taskOperationalModel')}</option>
-          <option value="reasoning">{t('taskReasoningModel')}</option>
-          <option value="fast">{t('taskFastModel')}</option>
-        </select>
-        <span className={styles.taskFeedback} role="status">
-          {state.kind === 'ready' && (state.error === task ? t('taskAllocationSaveFailed')
-            : state.saved === task ? t('taskAllocationSaved') : '')}
-        </span>
-      </label>)}
+    </div> : <div aria-busy={state.kind === 'loading' || state.pending !== null}>
+      <div className={styles.taskGroups}>
+        {TASK_GROUPS.map(group => <div className={styles.taskGroup} key={group.key}>
+          <h4 className={styles.taskGroupTitle}>{t(`taskGroup.${group.key}`)}</h4>
+          <div className={styles.taskGrid}>
+            {group.tasks.map(task => <label className={styles.taskCard} key={task}>
+              <span className={styles.taskTitle}>{t(`task.${task}.label`)}</span>
+              <span className={styles.taskDescription}>{t(`task.${task}.description`)}</span>
+              <select className={styles.formSelect}
+                value={state.kind === 'ready' ? state.value[task] : ''}
+                disabled={state.kind !== 'ready' || state.pending !== null}
+                aria-label={t(`task.${task}.label`)}
+                onChange={(event) => {
+                  const modelType = event.target.value === 'reasoning'
+                    ? 'reasoning'
+                    : event.target.value === 'operational' ? 'operational' : 'fast'
+                  void save(task, modelType)
+                }}>
+                {state.kind === 'loading' && <option value="">{t('providerModelCatalogLoading')}</option>}
+                <option value="operational">{t('taskOperationalModel')}</option>
+                <option value="fast">{t('taskFastModel')}</option>
+                <option value="reasoning">{t('taskReasoningModel')}</option>
+              </select>
+              <span className={styles.taskFeedback} role="status">
+                {state.kind === 'ready' && (state.error === task ? t('taskAllocationSaveFailed')
+                  : state.saved === task ? t('taskAllocationSaved') : '')}
+              </span>
+            </label>)}
+          </div>
+        </div>)}
+      </div>
     </div>}
   </section>
 }

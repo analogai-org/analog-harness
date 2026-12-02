@@ -55,6 +55,25 @@
   gap: 12px;
 }
 
+.taskGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.taskGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.taskGroupTitle {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .taskCard {
   display: flex;
   flex-direction: column;
@@ -357,7 +376,9 @@
 .thresholdRangeControl { min-width: 0; }
 
 .dualSliderLabels {
-  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   height: 18px;
   margin: 0 6px;
   color: var(--dsw-alias-label-secondary);
@@ -366,10 +387,7 @@
 }
 
 .dualSliderLabels span {
-  position: absolute;
-  top: 0;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
 .modelListHeader {

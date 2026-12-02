@@ -9,9 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Trajectory tab lets you inspect agent activity as a turn-aware ledger and interactive timing overview. It groups User, Assistant, Tool, nested Subtool, and compaction records, marks turn and step boundaries, and opens a record inspector for token usage, duration, input, output, timing, images, and attachment summaries. Long histories open at the current tail, load older pages on demand, and render only visible rows. During streaming, the view follows the tail until you scroll upward, and in-flight records show a start marker without inventing elapsed time.
-
-The History and Procedures tabs show the default Chat agent's global memory records and saved procedures through the local Chat service. Each list loads 50 newest-first items as you scroll; a retry control appears if Chat cannot be reached.
+Trajectory presents agent activity as a turn-aware ledger and timing overview, with record inspectors for usage, content, timing, images, and attachments. Long histories load older pages and virtualize visible rows; during streaming, the view follows the tail until you scroll upward. History shows Chat memory events with expandable details. Procedures presents versioned cards with archived revisions. Both tabs page the default Chat agent's records from the local Chat service and show Retry when it is unavailable.
 
 ## Table of Contents
 
@@ -29,7 +27,7 @@ The History and Procedures tabs show the default Chat agent's global memory reco
 
 Open the Trajectory tab in the conversation's view ring to inspect agent activity as an event ledger and timeline. The ledger covers records with an explicit loading row until the initial tail is positioned; while an older prefix remains unloaded, a first-row control loads one earlier page on click and shows the shared ongoing loader while that page is pending.
 
-Open History or Procedures to browse the default Chat agent's memory data, which is shared across Harness Sessions. The tabs request newest-first pages from the local Chat service and load more records when you scroll near the list end. If the service is unavailable, use Retry to reload the current page.
+Open History or Procedures to browse the default Chat agent's memory data, which is shared across Harness Sessions. History records show their event type, trigger, model, and time where available; expand tool calls to inspect arguments and results, and inspect cognition or deduction details inline. Procedure cards summarize version, revisions, and usage; expand them for steps, trigger conditions, pitfalls, guardrails, and content. Select the revisions count to show archived versions. Both lists load the next newest-first page as you scroll near the end. If the service is unavailable, use Retry to reload the current page.
 
 ### Inspecting records
 

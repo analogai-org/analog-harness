@@ -1969,6 +1969,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Chat\'s accepted route selections.',
       },
       {
+        signature: '@Remote(\'readChatHistory\') readChatHistory(request: ChatMemoryPageRequest): Promise<ChatMemoryPage<ChatHistoryItem>>',
+        description: 'Read one page of global Chat memory events through the Host.',
+        parameters: [{ name: 'request', description: 'page size and offset.' }],
+        returns: 'normalized history rows.',
+      },
+      {
+        signature: '@Remote(\'readChatProcedures\') readChatProcedures(request: ChatMemoryPageRequest): Promise<ChatMemoryPage<ChatProcedureItem>>',
+        description: 'Read one page of saved Chat procedures through the Host.',
+        parameters: [{ name: 'request', description: 'page size and offset.' }],
+        returns: 'normalized procedure rows.',
+      },
+      {
         signature: '@Remote async initializeDefaultModel(): Promise<void>',
         description: 'Keep Chat model configuration unchanged; other deployments may initialize an account default after login.',
         parameters: [],
@@ -4239,14 +4251,6 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'session', description: 'the session whose buffered events must reach durable storage.' }],
   },
   {
-    name: 'session/model-catalog-invalidated',
-    mode: 'emit',
-    signature: '\'session/model-catalog-invalidated\'(): void',
-    summary: 'A client edit committed to Chat\'s models or task allocations.',
-    description: 'A client edit committed to Chat\'s models or task allocations.',
-    parameters: [],
-  },
-  {
     name: 'settings/document-updated',
     mode: 'emit',
     signature: '\'settings/document-updated\'(ns: SettingsNamespace, revision: number): void',
@@ -4779,6 +4783,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
   },
   {
+    name: 'ChatHistoryItem',
+    declaration: 'export interface ChatHistoryItem {\n    readonly id: string;\n    readonly kind: \'turn\' | \'cognition\' | \'deduction\' | \'procedure\' | \'event\';\n    readonly timestamp: string;\n    readonly title: string;\n    readonly content: string;\n    readonly role?: string;\n    readonly trigger?: string;\n    readonly model?: string;\n    readonly status?: string;\n    readonly validity?: number;\n    readonly majorPremises: readonly string[];\n    readonly minorPremises: readonly string[];\n    readonly steps: readonly string[];\n    readonly triggerConditions: readonly string[];\n    readonly toolCallId?: string;\n    readonly toolCalls: readonly ChatHistoryToolCall[];\n}',
+  },
+  {
+    name: 'ChatHistoryToolCall',
+    declaration: 'export interface ChatHistoryToolCall {\n    readonly id: string;\n    readonly name: string;\n    readonly arguments: string;\n    readonly result?: string;\n}',
+  },
+  {
+    name: 'ChatMemoryPage',
+    declaration: 'export interface ChatMemoryPage<T> {\n    readonly items: readonly T[];\n    readonly hasMore: boolean;\n    readonly nextOffset: number;\n}',
+  },
+  {
+    name: 'ChatMemoryPageRequest',
+    declaration: 'export interface ChatMemoryPageRequest {\n    readonly limit: number;\n    readonly offset: number;\n}',
+  },
+  {
     name: 'ChatModelRoute',
     declaration: 'export interface ChatModelRoute {\n    readonly provider: string;\n    readonly model: string;\n    readonly name: string;\n    readonly parameterSizeB?: number;\n}',
   },
@@ -4789,6 +4809,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ChatModelRouteSelection',
     declaration: 'export interface ChatModelRouteSelection {\n    readonly operational?: ModelSelection | undefined;\n    readonly tactical: ModelSelection;\n    readonly strategist: ModelSelection;\n    readonly intelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\' | undefined;\n    readonly autoIntelligence?: boolean | undefined;\n}',
+  },
+  {
+    name: 'ChatProcedureItem',
+    declaration: 'export interface ChatProcedureItem {\n    readonly id: string;\n    readonly name: string;\n    readonly description: string;\n    readonly timestamp: string;\n    readonly content: string;\n    readonly steps: readonly string[];\n    readonly usageCount: number;\n    readonly version: number;\n    readonly versionHistory: readonly ChatProcedureVersion[];\n    readonly triggerConditions: readonly string[];\n    readonly pitfalls: readonly string[];\n    readonly guardrails: readonly string[];\n    readonly activationState: \'active\' | \'pending\';\n    readonly candidateObservations: number;\n    readonly activationThreshold: number;\n}',
+  },
+  {
+    name: 'ChatProcedureVersion',
+    declaration: 'export interface ChatProcedureVersion {\n    readonly version: number;\n    readonly name: string;\n    readonly description: string;\n    readonly timestamp: string;\n    readonly steps: readonly string[];\n    readonly triggerConditions: readonly string[];\n    readonly pitfalls: readonly string[];\n    readonly guardrails: readonly string[];\n    readonly content: string;\n}',
   },
   {
     name: 'ClientArtifactBaseline',

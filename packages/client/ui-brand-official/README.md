@@ -1,5 +1,5 @@
 ---
-description: "Sidebar product-name occupant for official builds; for users and maintainers composing this client plugin."
+description: "Analog AI mark and name for the client sidebar; for users and maintainers composing this client plugin."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package fills the sidebar name slot with the neutral product name in an `official` client build. Other profiles use the same shell fallback, so the displayed identity is consistent across builds. It leaves the sidebar mark empty, and the blank-session hero is text-only. The package has no runtime state and does not affect model requests.
+This package fills the sidebar mark and name slots with the Analog AI logo in every client build profile. The blank-session hero remains text-only. The package has no runtime state and does not affect model requests.
 
 ## Table of Contents
 
@@ -25,11 +25,11 @@ This package fills the sidebar name slot with the neutral product name in an `of
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this plugin in the browser roster and build with the `official` profile to register the sidebar name occupant.
+Mount this plugin in the browser roster to show the Analog AI logo in the sidebar.
 
-### Choosing the profile
+### Brand in each profile
 
-`DSH_CLIENT_BUILD_PROFILE` selects whether the sidebar name slot is occupied. An `official` build renders the same product name as the shell fallback and leaves the mark empty; other values leave both slots empty. The conversation hero is text-only for every profile.
+`DSH_CLIENT_BUILD_PROFILE` does not affect the sidebar logo. The plugin registers the mark and name occupants in every profile. The conversation hero is text-only for every profile.
 
 ### Replacing the brand
 
@@ -43,7 +43,7 @@ A deployment with a different product name can compose a package that occupies t
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The sidebar mark and name occupants install as one declaration-aware registration set. The browser half is [`src/client/index.ts`](src/client/index.ts); the node half is an empty Loader seat. The document title uses the localized product name independently of these slots.
+The sidebar mark and name occupants install as one declaration-aware registration set. The mark uses the transparent Analog AI logo image, and the wordmark remains text. The browser half is [`src/client/index.ts`](src/client/index.ts); the node half is an empty Loader seat. The document title uses the localized product name independently of these slots.
 
 </details>
 

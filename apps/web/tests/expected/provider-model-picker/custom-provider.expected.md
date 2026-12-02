@@ -1,8 +1,8 @@
-- dialog "Edit Reasoning Model":
-  - heading "Edit Reasoning Model" [level=2]
+- dialog "Add Model":
+  - heading "Add Model" [level=2]
   - button "Close"
   - text: Provider
-  - combobox:
+  - combobox "Provider":
     - option "OpenAI API"
     - option "Anthropic API" [selected]
     - option "OpenAI Subscription (Codex)"

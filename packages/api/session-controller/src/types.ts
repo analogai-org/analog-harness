@@ -12,16 +12,6 @@ import type { SessionProjectionMap } from '@deepseek-ai/dsh-session-projection/t
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 
-declare module '@deepseek-ai/cordis' {
-  interface Events {
-    /**
-     * A client edit committed to Chat's models or task allocations.
-     * @mode emit
-     */
-    'session/model-catalog-invalidated'(): void
-  }
-}
-
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Host state persisted for cold Session list summaries. */
@@ -185,12 +175,7 @@ export interface ChatModelRoute {
   readonly model: string
   readonly name: string
   readonly parameterSizeB?: number
-  /** Whether the provider connection is configured to expose free models only. */
-  readonly freeOnly?: boolean
 }
-
-/** Routing allowance persisted by the local Chat service. */
-export type ChatModelUsageMode = 'paid' | 'free'
 
 /** Chat's independently selected routing roles and their available options. */
 export interface ChatModelRoutes {
@@ -210,8 +195,6 @@ export interface ChatModelRoutes {
   readonly autoCycleModels?: boolean
   readonly intelligenceLevel?: 'fastest' | 'balanced' | 'smartest' | 'custom'
   readonly autoIntelligence?: boolean
-  /** The active request-cost mode used by Chat's runtime router. */
-  readonly usageMode?: ChatModelUsageMode
 }
 
 /** Concrete Chat routes submitted together by the composer dialog. */
@@ -235,18 +218,6 @@ export interface SessionSelectChatModelsValue {
   readonly selected: ChatModelRouteSelection
 }
 
-/** Change Chat's provider-cost allowance without changing its paid route preferences. */
-export interface SessionSetChatUsageModeRequest {
-  /** The provider-cost mode to persist for Chat requests. */
-  readonly usageMode: ChatModelUsageMode
-}
-
-/** Accepted Chat request-cost mode. */
-export interface SessionSetChatUsageModeValue {
-  /** The request-cost mode accepted by Chat. */
-  readonly usageMode: ChatModelUsageMode
-}
-
 /** Pagination request for the Chat service's global agent memory. */
 export interface ChatMemoryPageRequest {
   /** Maximum number of records to return. */
@@ -267,6 +238,58 @@ export interface ChatHistoryItem {
   readonly title: string
   /** Human-readable event content. */
   readonly content: string
+  /** Source event role when the record is a conversation turn. */
+  readonly role?: string
+  /** Chat's event description. */
+  readonly trigger?: string
+  /** Model that produced the turn, when Chat recorded one. */
+  readonly model?: string
+  /** Cognition status and validity metadata. */
+  readonly status?: string
+  readonly validity?: number
+  /** Premises attached to a deduction. */
+  readonly majorPremises: readonly string[]
+  readonly minorPremises: readonly string[]
+  /** Procedure detail attached to a history event. */
+  readonly steps: readonly string[]
+  readonly triggerConditions: readonly string[]
+  /** Tool output identity used to pair results with calls in the same page. */
+  readonly toolCallId?: string
+  /** Tool calls recorded on a conversation turn. */
+  readonly toolCalls: readonly ChatHistoryToolCall[]
+}
+
+/** One tool call attached to a Chat history turn. */
+export interface ChatHistoryToolCall {
+  /** Tool call identity. */
+  readonly id: string
+  /** Registered tool name. */
+  readonly name: string
+  /** Recorded JSON arguments. */
+  readonly arguments: string
+  /** Paired tool result when it was present in the fetched page. */
+  readonly result?: string
+}
+
+/** One archived procedure version shown in a procedure detail card. */
+export interface ChatProcedureVersion {
+  /** Version number, or its position in the archive when Chat omitted it. */
+  readonly version: number
+  /** Version name. */
+  readonly name: string
+  /** Version description. */
+  readonly description: string
+  /** Archive timestamp. */
+  readonly timestamp: string
+  /** Rendered version steps. */
+  readonly steps: readonly string[]
+  /** Version trigger conditions. */
+  readonly triggerConditions: readonly string[]
+  /** Version pitfalls and guardrails. */
+  readonly pitfalls: readonly string[]
+  readonly guardrails: readonly string[]
+  /** Full version content when available. */
+  readonly content: string
 }
 
 /** One normalized saved procedure for the Procedures view. */
@@ -285,6 +308,22 @@ export interface ChatProcedureItem {
   readonly steps: readonly string[]
   /** Number of recorded procedure uses. */
   readonly usageCount: number
+  /** Current saved version number. */
+  readonly version: number
+  /** Archived versions, oldest first. */
+  readonly versionHistory: readonly ChatProcedureVersion[]
+  /** Conditions that trigger the procedure. */
+  readonly triggerConditions: readonly string[]
+  /** Actions to avoid while following the procedure. */
+  readonly pitfalls: readonly string[]
+  /** Additional execution constraints. */
+  readonly guardrails: readonly string[]
+  /** Whether the procedure is available for automatic routine-task recall. */
+  readonly activationState: 'active' | 'pending'
+  /** Number of matching procedure distillations recorded so far. */
+  readonly candidateObservations: number
+  /** User-configured number of matching distillations required for activation. */
+  readonly activationThreshold: number
 }
 
 /** One paginated response from the local Chat service. */

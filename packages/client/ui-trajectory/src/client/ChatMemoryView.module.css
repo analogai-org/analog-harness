@@ -13,40 +13,177 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 20px 24px calc(var(--dsh-composer-height, 152px) + 24px);
+  padding: 28px 32px calc(var(--dsh-composer-height, 152px) + 28px);
   overscroll-behavior: contain;
 }
 
-.card {
-  max-width: 920px;
-  margin: 0 auto 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--dsw-alias-border-l1);
+.timeline,
+.procedures {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 920px);
+  margin: 0 auto;
+}
+
+.timeline {
+  padding-left: 28px;
+}
+
+.timeline::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--dsw-alias-border-l2);
+  content: '';
+}
+
+.timelineItem {
+  position: relative;
+  min-width: 0;
+}
+
+.timelineDot {
+  position: absolute;
+  top: 18px;
+  left: -28px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--dsw-alias-bg-layer-1);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-state-idle-primary);
+}
+
+[data-history-role='user'] .timelineDot {
+  background: var(--dsw-alias-link);
+}
+
+[data-history-role='assistant'] .timelineDot,
+[data-history-kind='procedure'] .timelineDot {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+[data-history-kind='cognition'] .timelineDot,
+[data-history-kind='deduction'] .timelineDot {
+  background: var(--dsw-alias-state-business-primary);
+}
+
+.historyCard,
+.procedureCard {
+  min-width: 0;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-lg);
   background: var(--dsw-alias-bg-layer-1);
+  corner-shape: round;
+}
+
+[data-history-kind='cognition'] .historyCard,
+[data-history-kind='deduction'] .historyCard {
+  border-left: 3px solid var(--dsw-alias-state-business-primary);
+}
+
+[data-history-kind='procedure'] .historyCard {
+  border-left: 3px solid var(--dsw-alias-state-success-primary);
+}
+
+.cardHeader,
+.procedureHeader,
+.headingGroup,
+.procedureNameGroup,
+.procedureMeta,
+.metadataRow,
+.procedureTitle {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .cardHeader {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 8px;
 }
 
-.kind {
-  flex: 0 0 auto;
-  color: var(--dsw-alias-label-caption);
-  font-size: 11px;
-  font-weight: 600;
+.headingGroup,
+.procedureNameGroup,
+.procedureMeta,
+.metadataRow,
+.procedureTitle {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.eventHeading {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
-.title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-  font-weight: 600;
+.model,
+.kindBadge,
+.procedureBadge,
+.version,
+.revisions,
+.usage,
+.pendingState {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  corner-shape: round;
+}
+
+.kindBadge,
+.procedureBadge {
+  border-color: transparent;
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-label-primary);
+  text-transform: uppercase;
+}
+
+.procedureBadge,
+.version {
+  background: var(--dsw-alias-state-success-tertiary);
+}
+
+.version {
+  color: var(--dsw-alias-label-primary);
+}
+
+.revisions,
+.usage {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+}
+
+button.revisions {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.revisions:hover {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.pendingState {
+  border-color: var(--dsw-alias-state-warn-primary);
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-label-primary);
 }
 
 .time {
@@ -54,65 +191,328 @@
   margin-left: auto;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
+  line-height: 1.4;
 }
 
-.content {
+.turnContent,
+.eventContent {
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.turnContent > :first-child {
+  margin-top: 0;
+}
+
+.turnContent > :last-child {
+  margin-bottom: 0;
+}
+
+.inset {
+  padding: 12px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  corner-shape: round;
+}
+
+.metadataRow {
+  margin-bottom: 6px;
+}
+
+.metadata {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.eventContent {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
-  line-height: 1.55;
+}
+
+.procedureTitle {
+  margin-bottom: 6px;
+}
+
+.procedureTitle strong,
+.procedureName {
+  min-width: 0;
+  color: var(--dsw-alias-link);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.premiseList {
+  margin-top: 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.premiseList strong {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.premiseList ul {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding-left: 20px;
+  line-height: 1.45;
+}
+
+.procedureHeader {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.procedureMeta {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.procedureName {
+  color: var(--dsw-alias-link);
+  font-size: 16px;
+}
+
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 6px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fullDescription {
+  margin: 10px 0 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.details {
-  margin-top: 10px;
+.procedureDetails,
+.toolCall,
+.versionDetails {
+  margin-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
 }
 
-.details summary {
+.procedureDetails > summary,
+.toolCall > summary,
+.versionDetails > summary {
+  padding: 10px 0 2px;
+  color: var(--dsw-alias-link);
   cursor: pointer;
-  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }
 
-.details ol {
+.procedureSections {
   display: grid;
-  gap: 6px;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.detailSection h4,
+.procedureBody h4,
+.archivedVersions h4 {
+  margin: 0 0 6px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.detailSection ol,
+.detailSection ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
   padding-left: 22px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.details p {
+.procedureBody {
+  min-width: 0;
+}
+
+.archivedVersions {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.versionContent {
+  padding: 4px 0 12px;
+}
+
+.versionContent .description {
+  display: block;
+}
+
+.toolCall {
+  margin-top: 10px;
+  border: 0;
+}
+
+.toolCall > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-link);
+  corner-shape: round;
+}
+
+.toolPayload {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  corner-shape: round;
+}
+
+.toolPayload strong {
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.toolPayload pre {
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.usage {
-  margin-top: 10px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+.historySkeleton,
+.procedureSkeleton {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  min-height: 88px;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
+  corner-shape: round;
 }
 
-.status,
-.error {
+.historySkeleton {
+  position: relative;
+  margin-left: 0;
+}
+
+.historySkeleton::before {
+  position: absolute;
+  top: 18px;
+  left: -28px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-skeleton);
+  content: '';
+}
+
+.historySkeleton span,
+.procedureSkeleton span {
+  display: block;
+  height: 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-skeleton);
+  corner-shape: round;
+}
+
+.historySkeleton span:first-child,
+.procedureSkeleton span:first-child {
+  width: 38%;
+}
+
+.historySkeleton span:nth-child(2),
+.procedureSkeleton span:nth-child(2) {
+  width: 78%;
+}
+
+.historySkeleton span:last-child,
+.procedureSkeleton span:last-child {
+  width: 56%;
+}
+
+.empty,
+.emptyError {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 12px;
   max-width: 920px;
-  margin: 20px auto;
+  margin: 24px auto;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
 }
 
-.error button {
-  padding: 4px 8px;
-  border: 1px solid var(--dsw-alias-border-l1);
+.inlineError {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 920px);
+  margin: 12px auto;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-state-error-secondary);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  corner-shape: round;
+}
+
+.emptyError button,
+.inlineError button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+  corner-shape: round;
+}
+
+.emptyError button:focus-visible,
+.inlineError button:focus-visible,
+.revisions:focus-visible,
+.procedureDetails > summary:focus-visible,
+.toolCall > summary:focus-visible,
+.versionDetails > summary:focus-visible {
+  outline: 2px solid var(--dsw-alias-link);
+  outline-offset: 2px;
 }
 
 .sentinel {
@@ -124,11 +524,27 @@
     padding: 12px 12px calc(var(--dsh-composer-height, 152px) + 16px);
   }
 
-  .cardHeader {
-    flex-wrap: wrap;
+  .timeline {
+    padding-left: 24px;
+  }
+
+  .timelineDot,
+  .historySkeleton::before {
+    left: -24px;
+  }
+
+  .cardHeader,
+  .procedureHeader {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .time {
+    margin-left: 0;
+  }
+
+  .procedureMeta {
+    justify-content: flex-start;
     margin-left: 0;
   }
 }
