@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-webhook",
   "description": "Fire-and-forget webhook rule runtime that creates Workspace-backed AnalogAI Harness Sessions",
-  "version": "0.3.41",
+  "version": "0.3.42",
   "publishConfig": {
     "access": "public"
   },
