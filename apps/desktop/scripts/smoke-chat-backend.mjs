@@ -26,6 +26,7 @@ const child = spawn(executable, [], {
   cwd: dirname(executable),
   env: { ...env, PORT: '8071', ANALOGAI_DATA_DIR: data, SQLITE_DB_PATH: join(data, 'chat.db') },
   stdio: ['ignore', 'pipe', 'pipe'],
+  detached: process.platform !== 'win32',
   windowsHide: true,
 })
 const closed = new Promise(resolveClosed => {
@@ -63,6 +64,12 @@ try {
   if (!finished) {
     if (process.platform === 'win32' && child.pid) {
       execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    } else if (child.pid) {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error
+      }
     } else {
       child.kill('SIGKILL')
     }

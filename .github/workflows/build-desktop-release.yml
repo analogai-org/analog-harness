@@ -77,6 +77,12 @@ jobs:
           path: h
           persist-credentials: false
 
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: release-tools
+          persist-credentials: false
+
       - uses: pnpm/action-setup@v4
         with:
           version: 11.7.0
@@ -169,7 +175,7 @@ jobs:
           } else {
             $executable = 'apps/desktop/release-builds/mac-arm64/Analog.app/Contents/Resources/analog-chat-service/analog-chat-service'
           }
-          node apps/desktop/scripts/smoke-chat-backend.mjs $executable
+          node ../release-tools/apps/desktop/scripts/smoke-chat-backend.mjs $executable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Archive verified Chat backend
