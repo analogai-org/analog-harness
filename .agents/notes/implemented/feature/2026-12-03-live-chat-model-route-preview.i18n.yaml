@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-03-live-chat-model-route-preview.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-03-live-chat-model-route-preview.md
+/agent-note-live-chat-model-route-preview:
+  en: 094039b57766ef05
+  zh: d08efa535a6f7a41
+/agent-note-live-chat-model-route-preview/problem:
+  en: 3d0e73d3c9283da1
+  zh: e878e98eb2358162
+/agent-note-live-chat-model-route-preview/decision:
+  en: 3c6a4ba37185f4ba
+  zh: ed17c48fc4ece83b
+/agent-note-live-chat-model-route-preview/alternatives-considered:
+  en: cb2fb1db23d72d36
+  zh: e67445b1462cab50
+/agent-note-live-chat-model-route-preview/consequences:
+  en: ad3488315fa2dfc1
+  zh: f3ac7f299f4da71e
+/agent-note-live-chat-model-route-preview/testing:
+  en: d9234eec2a0356d7
+  zh: 08f3d6315e6cd741

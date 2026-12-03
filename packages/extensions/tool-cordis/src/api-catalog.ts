@@ -4804,11 +4804,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ChatModelRoutes',
-    declaration: 'export interface ChatModelRoutes {\n    readonly operational?: readonly ChatModelRoute[];\n    readonly tactical: readonly ChatModelRoute[];\n    readonly strategist: readonly ChatModelRoute[];\n    readonly selectedOperational?: ChatModelRoute | null;\n    readonly selectedTactical: ChatModelRoute | null;\n    readonly selectedStrategist: ChatModelRoute | null;\n    readonly currentTactical: ChatModelRoute | null;\n    readonly currentStrategist: ChatModelRoute | null;\n    readonly lastServedTactical?: ChatModelRoute | null;\n    readonly lastServedStrategist?: ChatModelRoute | null;\n    readonly autoCycleModels?: boolean;\n    readonly intelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\';\n    readonly autoIntelligence?: boolean;\n}',
+    declaration: 'export interface ChatModelRoutes {\n    readonly operational?: readonly ChatModelRoute[];\n    readonly tactical: readonly ChatModelRoute[];\n    readonly strategist: readonly ChatModelRoute[];\n    readonly selectedOperational?: ChatModelRoute | null;\n    readonly selectedTactical: ChatModelRoute | null;\n    readonly selectedStrategist: ChatModelRoute | null;\n    readonly currentOperational?: ChatModelRoute | null;\n    readonly currentTactical: ChatModelRoute | null;\n    readonly currentStrategist: ChatModelRoute | null;\n    readonly lastServedTactical?: ChatModelRoute | null;\n    readonly lastServedStrategist?: ChatModelRoute | null;\n    readonly autoCycleModels?: boolean;\n    readonly intelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\';\n    readonly autoIntelligence?: boolean;\n    readonly activeIntelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\';\n}',
   },
   {
     name: 'ChatModelRouteSelection',
-    declaration: 'export interface ChatModelRouteSelection {\n    readonly operational?: ModelSelection | undefined;\n    readonly tactical: ModelSelection;\n    readonly strategist: ModelSelection;\n    readonly intelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\' | undefined;\n    readonly autoIntelligence?: boolean | undefined;\n}',
+    declaration: 'export interface ChatModelRouteSelection {\n    readonly operational?: ModelSelection | undefined;\n    readonly tactical?: ModelSelection | undefined;\n    readonly strategist?: ModelSelection | undefined;\n    readonly intelligenceLevel?: \'fastest\' | \'balanced\' | \'smartest\' | \'custom\' | undefined;\n    readonly autoIntelligence?: boolean | undefined;\n}',
   },
   {
     name: 'ChatProcedureItem',

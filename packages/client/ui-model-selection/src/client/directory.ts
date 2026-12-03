@@ -80,7 +80,7 @@ export class ModelDirectory {
    */
   async load(): Promise<ModelDirectoryState> {
     this.assertAvailable()
-    await this.catalog.load(true)
+    await this.catalog.load()
     this.syncInputs()
     return this.store.getSnapshot()
   }
@@ -134,10 +134,10 @@ export class ModelDirectory {
 
   /**
    * Save Chat route selections through one Host request.
-   * @param routes - required tactical and strategist selections and an optional operational selection.
+   * @param routes - available selections; omitted roles retain their saved assignments.
    * @param autoCycleModels - whether routes cycle after retryable provider errors.
    * @param intelligenceLevel - model-size profile used when automatic adjustment is off.
-   * @param autoIntelligence - whether requests try profiles from Fastest to Smartest after retryable errors.
+   * @param autoIntelligence - whether requests try profiles from Cost effective to Smartest after retryable errors.
    * @returns the Host result.
    */
   async selectChatRoutes(routes: ChatModelRouteSelection, autoCycleModels: boolean, intelligenceLevel?: ChatModelRouteSelection['intelligenceLevel'], autoIntelligence?: boolean): Promise<RemoteResult<void>> {

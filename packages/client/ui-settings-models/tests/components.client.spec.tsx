@@ -26,13 +26,25 @@ import type { ProviderRow } from '../src/client/store.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { settingsSchema } from './settings-schema.client.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
-const t: ModelsSectionInjected['t'] = key => en[key]
+const t: ModelsSectionInjected['t'] = (key, params) => Object.entries(params ?? {}).reduce(
+  (copy, [name, value]) => copy.replaceAll(`{${name}}`, value), en[key],
+)
 const OPENAI_TARGET = { provider: 'openai', displayName: 'openai' }
 const openaiCopy = (template: string): string => providerCopy(template, OPENAI_TARGET)
 const DEEPSEEK_TARGET = { provider: 'deepseek-official', displayName: 'Direct API' }
 const deepSeekCopy = (template: string): string => providerCopy(template, DEEPSEEK_TARGET)
+
+const defaultTaskModels = () => Object.fromEntries([
+  'preprocessing', 'srl', 'qa_synthesis', 'agent_execution', 'agent_execution_easy',
+  'agent_execution_moderate', 'agent_execution_hard', 'skill_execution', 'memory_summarization',
+  'procedural_memory_summarization', 'procedural_memory_consolidation', 'turn_classification',
+].map(task => [task, { model_type: task === 'agent_execution_hard' || task === 'procedural_memory_consolidation'
+  ? 'reasoning' : task === 'agent_execution_moderate' || task === 'skill_execution' ? 'fast' : 'operational' }]))
 
 /** Open one row's capacity disclosure (1-based, as the labels read). */
 function expandRow(position: number): void {
@@ -331,6 +343,175 @@ async function mountDeepSeekCard(overrides: Parameters<typeof scriptedFace>[0] =
 }
 
 describe('ModelsSection', () => {
+  it('shows providers before background model sync and saves a no-match range', async () => {
+    const requests: Array<{ url: string; init?: RequestInit }> = []
+    const staleRoutingStatus = Promise.withResolvers<Response>()
+    let modelStateReads = 0
+    const jsonResponse = (body: unknown): Response => ({ ok: true, json: async () => body }) as Response
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input)
+      requests.push({ url, ...(init === undefined ? {} : { init }) })
+      if (url.endsWith('/v1/agents')) return jsonResponse([{ id: 'default', name: 'Default Agent' }])
+      if (url.endsWith('/v1/providers')) return jsonResponse([
+        { id: 'provider-1', agent_id: 'default', name: 'OpenRouter', provider_type: 'openrouter', auth_type: 'api_key' },
+      ])
+      if (url.endsWith('/models/state')) {
+        modelStateReads += 1
+        if (modelStateReads === 1) return staleRoutingStatus.promise
+        const revision = 'after'
+        return jsonResponse({
+          models: [
+            { id: `${revision}-operational`, name: `${revision}-operational-model`, provider_id: 'provider-1', parameter_size_b: 40, roles: ['operational'], routing_eligible: true },
+            { id: `${revision}-tactical`, name: `${revision}-tactical-model`, provider_id: 'provider-1', parameter_size_b: 250, roles: ['fast'], routing_eligible: true },
+            { id: `${revision}-strategist`, name: `${revision}-strategist-model`, provider_id: 'provider-1', parameter_size_b: 500, roles: ['reasoning'], routing_eligible: true },
+          ],
+          available_models: [], task_models: defaultTaskModels(),
+          selected_models: {},
+          routing_status: {
+            fast: { id: `${revision}-tactical`, name: `${revision}-tactical-model`, provider_id: 'provider-1' },
+            reasoning: { id: `${revision}-strategist`, name: `${revision}-strategist-model`, provider_id: 'provider-1' },
+            operational: { id: `${revision}-operational`, name: `${revision}-operational-model`, provider_id: 'provider-1' },
+          },
+          routing_policy: {
+            minimum_operational_size_b: 8, maximum_operational_size_b: 200,
+            minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000,
+            minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000,
+            intelligence_level: 'custom', auto_intelligence: true, auto_cycle_models: true,
+            procedure_activation_threshold: 3,
+          },
+          active_intelligence_level: 'fastest',
+        })
+      }
+      if (url.endsWith('/models/sync')) return new Promise<Response>(() => {})
+      return jsonResponse({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await mountSection()
+    await screen.findByText('OpenRouter')
+    await waitFor(() => expect(modelStateReads).toBe(1))
+    const currentRoutes = screen.getByRole('region', { name: en.modelsSelectedRoutesTitle })
+    act(() => window.dispatchEvent(new CustomEvent('analogai:chat-model-state', {
+      detail: {
+        routing_status: {
+          operational: { id: 'stream-operational', name: 'stream-operational-model', provider_id: 'provider-1' },
+          fast: { id: 'stream-tactical', name: 'stream-tactical-model', provider_id: 'provider-1' },
+          reasoning: { id: 'stream-strategist', name: 'stream-strategist-model', provider_id: 'provider-1' },
+        },
+        routing_policy: { intelligence_level: 'balanced', auto_intelligence: false },
+        active_intelligence_level: 'balanced',
+      },
+    })))
+    expect(within(currentRoutes).getByText('stream-tactical-model')).toBeTruthy()
+    expect(within(currentRoutes).getByText('Balanced')).toBeTruthy()
+    await act(async () => {
+      staleRoutingStatus.resolve(jsonResponse({
+        models: [], available_models: [], task_models: defaultTaskModels(),
+        selected_models: {},
+        routing_status: {
+          fast: { id: 'before-tactical', name: 'before-tactical-model', provider_id: 'provider-1' },
+          reasoning: { id: 'before-strategist', name: 'before-strategist-model', provider_id: 'provider-1' },
+          operational: { id: 'before-operational', name: 'before-operational-model', provider_id: 'provider-1' },
+        }, routing_policy: {},
+      }))
+      await staleRoutingStatus.promise
+    })
+    expect(within(currentRoutes).getByText('stream-tactical-model')).toBeTruthy()
+    expect(within(currentRoutes).queryByText('before-tactical-model')).toBeNull()
+    const tacticalMinimum = screen.getByRole('slider', { name: `${en.modelsTacticalMinimum} ${en.modelsMinimum}` })
+    fireEvent.change(tacticalMinimum, { target: { value: '1000' } })
+
+    const warning = await screen.findByText(content => content.includes('No cataloged chat models match:'))
+    expect(warning.textContent).toContain(en.modelsTacticalMinimum)
+    await waitFor(() => {
+      expect(requests.some(request => request.url.endsWith('/v1/model-routing-policy') && request.init?.method === 'PUT')).toBe(true)
+    })
+    expect(await screen.findAllByText('after-tactical-model')).toHaveLength(2)
+    expect(screen.getAllByText('after-strategist-model')).toHaveLength(2)
+    expect(screen.getAllByText('after-operational-model')).toHaveLength(2)
+    expect(currentRoutes).toBeTruthy()
+    expect(within(currentRoutes).getByText(en.modelsRouteOperational)).toBeTruthy()
+    expect(within(currentRoutes).getByText('after-operational-model')).toBeTruthy()
+    expect(within(currentRoutes).getByText('after-tactical-model')).toBeTruthy()
+    expect(within(currentRoutes).getByText('after-strategist-model')).toBeTruthy()
+    expect(requests.some(request => request.url.endsWith('/selected-models'))).toBe(false)
+    expect(requests.filter(request => request.url.endsWith('/models/state'))).toHaveLength(2)
+    expect(requests.some(request => request.init?.method !== 'PUT'
+      && (request.url.endsWith('/models/routing-status') || request.url.endsWith('/model-routing-policy')
+        || request.url.endsWith('/v1/agents/default/models')))).toBe(false)
+    expect(requests.filter(request => request.url.endsWith('/models/sync'))).toHaveLength(1)
+    const savedPolicy = JSON.parse(requests.find(request => request.url.endsWith('/v1/model-routing-policy') && request.init?.method === 'PUT')?.init?.body as string) as {
+      minimum_tactical_size_b: number
+      maximum_operational_size_b: number
+    }
+    expect(savedPolicy.minimum_tactical_size_b).toBeLessThanOrEqual(savedPolicy.maximum_operational_size_b)
+  })
+
+  it('collapses long model categories and expands them on demand', async () => {
+    const jsonResponse = (body: unknown): Response => ({ ok: true, json: async () => body }) as Response
+    const models = Array.from({ length: 8 }, (_unused, index) => ({
+      id: `operational-${String(index + 1)}`,
+      name: `Operational ${String(index + 1)}`,
+      provider_id: 'provider-1',
+      parameter_size_b: 8 + index,
+      roles: ['operational'],
+      routing_eligible: true,
+    }))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input)
+      if (url.endsWith('/v1/agents')) return jsonResponse([{ id: 'default', name: 'Default Agent' }])
+      if (url.endsWith('/v1/providers')) return jsonResponse([
+        { id: 'provider-1', agent_id: 'default', name: 'OpenRouter', provider_type: 'openrouter', auth_type: 'api_key' },
+      ])
+      if (url.endsWith('/models/sync')) return new Promise<Response>(() => {})
+      if (url.endsWith('/models/state')) return jsonResponse({
+        models, available_models: [], task_models: defaultTaskModels(),
+        selected_models: {}, routing_status: {}, routing_policy: {
+          minimum_operational_size_b: 8, maximum_operational_size_b: 200,
+          minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000,
+          minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000,
+          intelligence_level: 'custom', auto_intelligence: true, auto_cycle_models: true,
+          procedure_activation_threshold: 3,
+        }, active_intelligence_level: 'fastest',
+      })
+      return jsonResponse({})
+    }))
+
+    await mountSection()
+    expect(await screen.findByText('Operational 1')).toBeTruthy()
+    expect(screen.getByText('Operational 5')).toBeTruthy()
+    expect(screen.queryByText('Operational 6')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show 3 more models' }))
+    expect(await screen.findByText('Operational 8')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer models' }))
+    expect(screen.queryByText('Operational 8')).toBeNull()
+  })
+
+  it('renders providers while the initial model catalog request is still pending', async () => {
+    let resolveModels!: (response: Response) => void
+    const delayedModels = new Promise<Response>(resolve => { resolveModels = resolve })
+    const jsonResponse = (body: unknown): Response => ({ ok: true, json: async () => body }) as Response
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/v1/agents')) return jsonResponse([{ id: 'default', name: 'Default Agent' }])
+      if (url.endsWith('/v1/providers')) return jsonResponse([
+        { id: 'provider-1', agent_id: 'default', name: 'OpenRouter', provider_type: 'openrouter', auth_type: 'api_key' },
+      ])
+      if (url.endsWith('/v1/agents/default/models/state')) return delayedModels
+      return jsonResponse({})
+    }))
+
+    await mountSection()
+    await screen.findByText('OpenRouter')
+    expect(screen.queryByText('Loading providers...')).toBeNull()
+
+    resolveModels(jsonResponse({
+      models: [], available_models: [], task_models: defaultTaskModels(),
+      selected_models: {}, routing_status: {}, routing_policy: {},
+    }))
+    await waitFor(() => expect(screen.getByText('No cataloged chat models match: Operational range, Tactical range, Strategist range. Adjust a range to include a model.')).toBeTruthy())
+  })
+
   it('hides the add action when no settings namespace can open an editor', async () => {
     const scripted = scriptedFace()
     scripted.face.settings.describe.mockResolvedValue(remoteOk({ writable: true, hasDocument: false, namespaces: [] }))

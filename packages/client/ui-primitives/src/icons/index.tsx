@@ -466,6 +466,25 @@ export const IconThinkOutlineMedium = (props: IconProps) => (
   <IconThinkOutlineArtwork {...props} strokeWidth={ICON_MEDIUM_STROKE} />
 )
 
+const IconBrainOutlineArtwork = ({ size = 16, className, strokeWidth }: WeightedIconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" strokeWidth={strokeWidth * 1.5} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 4.5C11.2 2.9 9.7 2 8 2C5.6 2 3.7 3.9 3.7 6.3C3.7 6.9 3.8 7.4 4 7.9C2.6 8.5 1.7 10 1.7 11.7C1.7 13 2.3 14.2 3.2 14.9C2.9 15.4 2.7 16 2.7 16.6C2.7 18.7 4.4 20.4 6.5 20.4C7.2 21.4 8.3 22 9.5 22C10.5 22 11.4 21.6 12 20.9" stroke="currentColor" />
+    <path d="M12 4.5C12.8 2.9 14.3 2 16 2C18.4 2 20.3 3.9 20.3 6.3C20.3 6.9 20.2 7.4 20 7.9C21.4 8.5 22.3 10 22.3 11.7C22.3 13 21.7 14.2 20.8 14.9C21.1 15.4 21.3 16 21.3 16.6C21.3 18.7 19.6 20.4 17.5 20.4C16.8 21.4 15.7 22 14.5 22C13.5 22 12.6 21.6 12 20.9" stroke="currentColor" />
+    <path d="M12 4.5V20.9" stroke="currentColor" />
+    <path d="M5.5 9.1C7.1 8.4 8.8 9.6 8.8 11.2C8.8 12.5 7.9 13.3 6.7 13.6M7 17.4C7.9 16.2 9.3 15.8 10.4 16.3M18.5 9.1C16.9 8.4 15.2 9.6 15.2 11.2C15.2 12.5 16.1 13.3 17.3 13.6M17 17.4C16.1 16.2 14.7 15.8 13.6 16.3" stroke="currentColor" />
+  </svg>
+)
+
+/** Regular one-pixel brain outline for Agent Intelligence controls. */
+export const IconBrainOutlineRegular = (props: IconProps) => (
+  <IconBrainOutlineArtwork {...props} strokeWidth={ICON_REGULAR_STROKE} />
+)
+
+/** Medium brain outline for emphasized Agent Intelligence controls. */
+export const IconBrainOutlineMedium = (props: IconProps) => (
+  <IconBrainOutlineArtwork {...props} strokeWidth={ICON_MEDIUM_STROKE} />
+)
+
 const IconAgentPresetOutlineArtwork = ({ size = 16, className, strokeWidth }: WeightedIconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" strokeWidth={strokeWidth}>
     <path d="M6.51867 12.3282C7.29816 12.6011 8.16475 12.6514 9.02269 12.4216C9.57879 12.2726 10.0784 12.0185 10.5087 11.6888C10.7819 12.0555 11.1606 12.3304 11.5913 12.4805C10.9688 13.029 10.2149 13.4478 9.35911 13.6771C8.13946 14.0038 6.90632 13.8971 5.82126 13.4533C6.15821 13.1562 6.4021 12.7652 6.51867 12.3282ZM9.17629 2.89409C11.1101 3.34433 12.739 4.81872 13.2889 6.87043C13.4219 7.3665 13.4811 7.8649 13.4774 8.35466C13.0924 8.13213 12.6422 8.01837 12.1741 8.05276L12.1711 8.05257C12.1539 7.77199 12.109 7.48889 12.0334 7.20684C11.6363 5.72533 10.5048 4.6372 9.13549 4.22844C9.25559 3.87667 9.29214 3.49087 9.22309 3.09892C9.2108 3.02922 9.19451 2.96108 9.17629 2.89409ZM4.7311 3.89107L4.78302 4.11879C4.87648 4.4488 5.04146 4.74263 5.25579 4.98896C3.98078 6.01355 3.35848 7.72904 3.8089 9.41059C3.81828 9.44559 3.82866 9.48025 3.83885 9.51479C3.38217 9.61268 2.98548 9.84137 2.68107 10.1556C2.63414 10.022 2.5897 9.88632 2.55244 9.74726C1.93301 7.43489 2.86717 5.07173 4.71504 3.76697L4.7311 3.89107Z" fill="currentColor" />

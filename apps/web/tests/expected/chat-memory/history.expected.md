@@ -1,5 +1,5 @@
 - article:
-  - text: Agent Response fixture/model
+  - text: Agent Response
   - time: Dec 1, 2026, 8:00 PM
   - paragraph:
     - text: The

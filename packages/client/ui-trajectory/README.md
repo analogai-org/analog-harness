@@ -27,7 +27,7 @@ Trajectory presents agent activity as a turn-aware ledger and timing overview, w
 
 Open the Trajectory tab in the conversation's view ring to inspect agent activity as an event ledger and timeline. The ledger covers records with an explicit loading row until the initial tail is positioned; while an older prefix remains unloaded, a first-row control loads one earlier page on click and shows the shared ongoing loader while that page is pending.
 
-Open History or Procedures to browse the default Chat agent's memory data, which is shared across Harness Sessions. History records show their event type, trigger, model, and time where available; expand tool calls to inspect arguments and results, and inspect cognition or deduction details inline. Procedure cards summarize version, revisions, and usage; expand them for steps, trigger conditions, pitfalls, guardrails, and content. Select the revisions count to show archived versions. Both lists load the next newest-first page as you scroll near the end. If the service is unavailable, use Retry to reload the current page.
+Open History or Procedures to browse the default Chat agent's memory data, which is shared across Harness Sessions. History records show their event type, trigger, and time where available; expand tool calls to inspect arguments and results, and inspect cognition or deduction details inline. Procedure cards summarize version, revisions, and usage; expand them for steps, trigger conditions, pitfalls, guardrails, and content. Select the revisions count to show archived versions. Both lists load the next newest-first page as you scroll near the end. If the service is unavailable, use Retry to reload the current page.
 
 ### Inspecting records
 

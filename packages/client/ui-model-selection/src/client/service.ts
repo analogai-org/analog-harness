@@ -54,27 +54,63 @@ export class ModelDirectoryResolver extends Service {
   constructor(ctx: Context) {
     super(ctx, 'modelDirectories')
     this.catalog = new ModelCatalogDirectory(ctx)
-    void this.catalog.load().catch(() => { /* selectors expose the shared error */ })
+    void this.catalog.load().then(() => this.ensureChatModelEvents()).catch(() => { /* selectors expose the shared error */ })
     ctx.on('connection/reset', () => {
+      this.closeChatModelEvents()
       this.catalog.resetGeneration()
+      void this.catalog.load().then(() => this.ensureChatModelEvents()).catch(() => { /* selectors expose the shared error */ })
       for (const directory of this.live.directories.values) directory.resetConnected()
     })
-    ctx.remote.$on('llm/adapters-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('settings/document-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('credentials/record-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('credentials/reference-updated', () => { this.catalog.refresh() })
-    ctx.on('session/model-catalog-invalidated', () => { this.catalog.refresh() })
+    ctx.remote.$on('llm/adapters-updated', () => { this.refreshCatalog() })
+    ctx.remote.$on('settings/document-updated', () => { this.refreshCatalog() })
+    ctx.remote.$on('credentials/record-updated', () => { this.refreshCatalog() })
+    ctx.remote.$on('credentials/reference-updated', () => { this.refreshCatalog() })
+    ctx.on('session/model-catalog-invalidated', () => { this.refreshCatalog() })
     if (typeof window !== 'undefined') ctx.effect(() => {
-      const refresh = (): void => { this.catalog.refresh() }
+      this.chatModelEventsEnabled = true
+      this.ensureChatModelEvents()
+      const refresh = (): void => { this.refreshCatalog() }
       window.addEventListener('focus', refresh)
-      const poll = window.setInterval(() => {
-        void this.catalog.load(true).catch(() => { /* selectors expose the shared error */ })
-      }, 1000)
       return () => {
-        window.clearInterval(poll)
+        this.chatModelEventsEnabled = false
+        this.closeChatModelEvents()
         window.removeEventListener('focus', refresh)
       }
-    }, 'ui-model-selection: refresh the shared model catalog')
+    }, 'ui-model-selection: stream shared Chat model updates')
+  }
+
+  private chatModelEvents: EventSource | undefined
+  private chatModelEventsEnabled = false
+
+  private closeChatModelEvents(): void {
+    this.chatModelEvents?.close()
+    this.chatModelEvents = undefined
+  }
+
+  private refreshCatalog(): void {
+    this.catalog.refresh()
+    void this.catalog.load().then(() => this.ensureChatModelEvents()).catch(() => { /* selectors expose the shared error */ })
+  }
+
+  private ensureChatModelEvents(): void {
+    if (typeof window === 'undefined' || !this.chatModelEventsEnabled || this.chatModelEvents !== undefined
+      || this.catalog.store.getSnapshot().value?.chatMode !== true) return
+    const source = new EventSource('http://127.0.0.1:8071/v1/agents/default/models/events')
+    this.chatModelEvents = source
+    source.addEventListener('model-state', (event: MessageEvent<string>) => {
+      let value: unknown
+      try {
+        value = JSON.parse(event.data)
+      } catch (error) {
+        console.warn('ui-model-selection: ignored invalid Chat model event', error)
+        return
+      }
+      this.catalog.applyChatModelState(value)
+      window.dispatchEvent(new CustomEvent('analogai:chat-model-state', { detail: value }))
+      if (value !== null && typeof value === 'object' && 'catalog_changed' in value && value.catalog_changed === true) {
+        this.refreshCatalog()
+      }
+    })
   }
 
   /**

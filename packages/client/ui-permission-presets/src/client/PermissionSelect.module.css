@@ -50,6 +50,10 @@
   white-space: nowrap;
 }
 
+.triggerLabelHidden {
+  display: none;
+}
+
 .optionLabel {
   display: inline-flex;
   align-items: baseline;

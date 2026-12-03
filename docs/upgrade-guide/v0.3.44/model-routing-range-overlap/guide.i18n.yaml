@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.44/model-routing-range-overlap/guide.md
+/:
+  en: 27cd919cccec8074
+  zh: 3f138fb63a135490
+/model-routing-ranges-must-overlap:
+  en: 934a0a5de9449123
+  zh: 3068e1c86d3c78b2
+/model-routing-ranges-must-overlap/change:
+  en: f1c70f7969499205
+  zh: 095f564da9ea447c
+/model-routing-ranges-must-overlap/migration:
+  en: 7ba2092c2331946f
+  zh: a4a63bea3494d5fb

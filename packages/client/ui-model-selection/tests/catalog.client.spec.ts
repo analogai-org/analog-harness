@@ -92,4 +92,83 @@ describe('ModelCatalogDirectory', () => {
       })
     })
   })
+
+  it('applies Chat route snapshots and preserves an explicitly unavailable live route', async () => {
+    const saved = { provider: 'provider', model: 'saved', name: 'provider/saved' }
+    const subject = directory(async () => ({
+      ok: true,
+      value: {
+        ...catalog('saved'),
+        chatMode: true,
+        chatRoutes: {
+          operational: [saved], tactical: [saved], strategist: [saved],
+          selectedOperational: saved, selectedTactical: saved, selectedStrategist: saved,
+          currentOperational: saved, currentTactical: saved, currentStrategist: saved,
+          lastServedTactical: null, lastServedStrategist: null,
+          intelligenceLevel: 'balanced', autoIntelligence: false, autoCycleModels: true,
+        },
+      },
+    }))
+    await subject.load()
+
+    subject.applyChatModelState({
+      routing_status: {
+        operational: null,
+        fast: { id: 'free', name: 'vendor/free', provider_id: 'openrouter', parameter_size_b: 40 },
+        reasoning: null,
+      },
+      selected_models: {
+        operational: { id: 'saved', name: 'provider/saved', provider_id: 'provider' },
+        tactical: { id: 'saved', name: 'provider/saved', provider_id: 'provider' },
+        strategist: null,
+      },
+      available_models: [
+        { id: 'vendor/free', provider_id: 'openrouter', roles: ['fast'], parameter_size_b: 40 },
+      ],
+      routing_policy: { intelligence_level: 'balanced', auto_intelligence: true, auto_cycle_models: true },
+      active_intelligence_level: 'balanced',
+    })
+
+    const routes = subject.store.getSnapshot().value?.chatRoutes
+    expect(routes?.currentOperational).toBeNull()
+    expect(routes?.currentTactical).toMatchObject({ model: 'vendor/free', name: 'vendor/free' })
+    expect(routes?.tactical).toEqual([{
+      provider: 'openrouter', model: 'vendor/free', name: 'vendor/free', parameterSizeB: 40,
+    }])
+    expect(routes?.selectedStrategist).toBeNull()
+    expect(routes?.activeIntelligenceLevel).toBe('balanced')
+  })
+
+  it('keeps the latest Chat route snapshot authoritative across catalog refreshes', async () => {
+    const saved = { provider: 'provider', model: 'saved', name: 'provider/saved' }
+    const chatCatalog: ModelCatalog = {
+      ...catalog('saved'),
+      chatMode: true,
+      chatRoutes: {
+        operational: [saved], tactical: [saved], strategist: [saved],
+        selectedOperational: saved, selectedTactical: saved, selectedStrategist: saved,
+        currentOperational: saved, currentTactical: saved, currentStrategist: saved,
+        lastServedTactical: null, lastServedStrategist: null,
+      },
+    }
+    const models = vi.fn().mockResolvedValue({ ok: true, value: chatCatalog })
+    const subject = directory(models)
+    await subject.load()
+    subject.applyChatModelState({
+      routing_status: {
+        operational: null,
+        fast: { id: 'live', name: 'vendor/live', provider_id: 'openrouter' },
+        reasoning: null,
+      },
+      selected_models: { operational: null, tactical: null, strategist: null },
+      routing_policy: {},
+    })
+
+    subject.refresh()
+    await vi.waitFor(() => expect(subject.store.getSnapshot().status).toBe('ready'))
+
+    expect(subject.store.getSnapshot().value?.chatRoutes?.currentOperational).toBeNull()
+    expect(subject.store.getSnapshot().value?.chatRoutes?.currentTactical?.model).toBe('vendor/live')
+    expect(subject.store.getSnapshot().value?.chatRoutes?.currentStrategist).toBeNull()
+  })
 })

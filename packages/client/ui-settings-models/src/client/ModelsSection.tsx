@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
-import { Button, Modal, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconSparkleRegular, Modal, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { en } from './locales.ts'
 import { ProviderModelPicker } from './ProviderModelPicker.tsx'
 import { TaskModelAllocation } from './TaskModelAllocation.tsx'
@@ -80,6 +80,7 @@ const DEFAULT_PRESETS: ProviderPreset[] = [
 ]
 
 const CHAT_BASE_URL = 'http://localhost:8071'
+const MODEL_LIST_PREVIEW_COUNT = 5
 
 async function loadProviderModels(providerId: string, signal: AbortSignal): Promise<Array<{ id: string; name?: string }>> {
   const response = await fetch(`${CHAT_BASE_URL}/v1/providers/${encodeURIComponent(providerId)}/models`, { signal })
@@ -142,18 +143,89 @@ interface ModelRoutingPolicy {
   procedure_activation_threshold: number
 }
 
+const ROUTING_INTELLIGENCE_LABELS = {
+  fastest: 'modelsCostEffective',
+  balanced: 'modelsBalanced',
+  smartest: 'modelsSmartest',
+  custom: 'modelsCustom',
+} satisfies Record<ModelRoutingPolicy['intelligence_level'], keyof typeof en>
+
 interface CurrentModel {
   id: string
   name: string
   provider_id: string
   parameter_size_b?: number | null
-  type: 'fast' | 'reasoning'
+  type: 'operational' | 'fast' | 'reasoning'
 }
 
 interface RoutingStatus {
   fast: CurrentModel | null
   reasoning: CurrentModel | null
   operational: CurrentModel | null
+}
+
+function readCurrentModel(value: unknown, type: CurrentModel['type']): CurrentModel | null {
+  if (value === null || typeof value !== 'object'
+    || !('id' in value) || typeof value.id !== 'string'
+    || !('name' in value) || typeof value.name !== 'string'
+    || !('provider_id' in value) || typeof value.provider_id !== 'string') return null
+  const current: CurrentModel = {
+    id: value.id,
+    name: value.name,
+    provider_id: value.provider_id,
+    type,
+  }
+  if ('parameter_size_b' in value
+    && (typeof value.parameter_size_b === 'number' || value.parameter_size_b === null)) {
+    current.parameter_size_b = value.parameter_size_b
+  }
+  return current
+}
+
+function readRoutingStatus(value: unknown): RoutingStatus {
+  if (value === null || typeof value !== 'object') {
+    return { fast: null, reasoning: null, operational: null }
+  }
+  return {
+    fast: 'fast' in value ? readCurrentModel(value.fast, 'fast') : null,
+    reasoning: 'reasoning' in value ? readCurrentModel(value.reasoning, 'reasoning') : null,
+    operational: 'operational' in value ? readCurrentModel(value.operational, 'operational') : null,
+  }
+}
+
+function readModelRoutingPolicy(value: unknown): ModelRoutingPolicy | null {
+  if (value === null || typeof value !== 'object') return null
+  const policy = value as Partial<ModelRoutingPolicy>
+  const minimumOperational = typeof policy.minimum_operational_size_b === 'number' ? policy.minimum_operational_size_b : 8
+  const minimumTactical = typeof policy.minimum_tactical_size_b === 'number'
+    ? policy.minimum_tactical_size_b
+    : typeof policy.minimum_fast_size_b === 'number' ? policy.minimum_fast_size_b : 200
+  const minimumStrategist = typeof policy.minimum_strategist_size_b === 'number'
+    ? policy.minimum_strategist_size_b
+    : typeof policy.reasoning_boundary_size_b === 'number' ? policy.reasoning_boundary_size_b : 200
+  if (minimumOperational < 0 || minimumTactical < 0 || minimumStrategist < 0) return null
+  return {
+    minimum_operational_size_b: minimumOperational,
+    minimum_tactical_size_b: minimumTactical,
+    minimum_strategist_size_b: minimumStrategist,
+    maximum_operational_size_b: typeof policy.maximum_operational_size_b === 'number' ? policy.maximum_operational_size_b : 200,
+    maximum_tactical_size_b: typeof policy.maximum_tactical_size_b === 'number' ? policy.maximum_tactical_size_b : 1000,
+    maximum_strategist_size_b: typeof policy.maximum_strategist_size_b === 'number' ? policy.maximum_strategist_size_b : 1000,
+    intelligence_level: policy.intelligence_level === 'fastest' || policy.intelligence_level === 'balanced'
+      || policy.intelligence_level === 'smartest' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'fastest',
+    auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : true,
+    auto_cycle_models: typeof policy.auto_cycle_models === 'boolean' ? policy.auto_cycle_models : true,
+    procedure_activation_threshold: typeof policy.procedure_activation_threshold === 'number'
+      && Number.isInteger(policy.procedure_activation_threshold)
+      && policy.procedure_activation_threshold >= 1 && policy.procedure_activation_threshold <= 20
+      ? policy.procedure_activation_threshold : 3,
+  }
+}
+
+function currentModelName(model: CurrentModel | null, fallback: string): string {
+  if (model === null) return fallback
+  const separator = model.name.lastIndexOf('/')
+  return separator === -1 ? model.name : model.name.slice(separator + 1)
 }
 
 interface AgentItem {
@@ -198,7 +270,64 @@ function OpenAIIcon({ style }: { style?: React.CSSProperties }) {
 }
 
 function formatParameterSize(value: number): string {
-  return value >= 1000 ? `${Number((value / 1000).toFixed(1))}T` : `${value}B`
+  const formatted = Number(value.toFixed(1))
+  return formatted >= 1000 ? `${Number((formatted / 1000).toFixed(1))}T` : `${formatted}B`
+}
+
+const MODEL_SIZE_SLIDER_STEPS = 1000
+const MODEL_SIZE_SLIDER_MAX_B = 10000
+
+function modelSizeToSliderPosition(value: number): number {
+  const bounded = Math.min(MODEL_SIZE_SLIDER_MAX_B, Math.max(0, value))
+  return Math.round(Math.log1p(bounded) / Math.log1p(MODEL_SIZE_SLIDER_MAX_B) * MODEL_SIZE_SLIDER_STEPS)
+}
+
+function sliderPositionToModelSize(position: number): number {
+  return Number(Math.expm1(position / MODEL_SIZE_SLIDER_STEPS * Math.log1p(MODEL_SIZE_SLIDER_MAX_B)).toFixed(1))
+}
+
+type ModelSizeRole = 'operational' | 'tactical' | 'strategist'
+type ModelSizeBound = 'minimum' | 'maximum'
+
+function changedRangePolicy(
+  policy: ModelRoutingPolicy,
+  role: ModelSizeRole,
+  bound: ModelSizeBound,
+  value: number,
+): ModelRoutingPolicy {
+  const prefix = role === 'tactical' ? 'tactical' : role
+  const touchedKey = `${bound}_${prefix}_size_b` as keyof ModelRoutingPolicy
+  const next = { ...policy, intelligence_level: 'custom' as const, [touchedKey]: value }
+  const minimumKeys = ['minimum_operational_size_b', 'minimum_tactical_size_b', 'minimum_strategist_size_b'] as const
+  const maximumKeys = ['maximum_operational_size_b', 'maximum_tactical_size_b', 'maximum_strategist_size_b'] as const
+
+  for (let pass = 0; pass < 6; pass += 1) {
+    for (let index = 0; index < minimumKeys.length; index += 1) {
+      const minimumKey = minimumKeys[index]!
+      const maximumKey = maximumKeys[index]!
+      if (next[minimumKey] > next[maximumKey]) {
+        if (touchedKey === minimumKey) next[maximumKey] = next[minimumKey]
+        else next[minimumKey] = next[maximumKey]
+      }
+    }
+    if (next.maximum_operational_size_b > next.maximum_tactical_size_b) {
+      if (touchedKey === 'maximum_operational_size_b') next.maximum_tactical_size_b = next.maximum_operational_size_b
+      else next.maximum_operational_size_b = next.maximum_tactical_size_b
+    }
+    if (next.maximum_tactical_size_b > next.maximum_strategist_size_b) {
+      if (touchedKey === 'maximum_tactical_size_b') next.maximum_strategist_size_b = next.maximum_tactical_size_b
+      else next.maximum_tactical_size_b = next.maximum_strategist_size_b
+    }
+    if (next.minimum_tactical_size_b > next.maximum_operational_size_b) {
+      if (touchedKey === 'minimum_tactical_size_b') next.maximum_operational_size_b = next.minimum_tactical_size_b
+      else next.minimum_tactical_size_b = next.maximum_operational_size_b
+    }
+    if (next.minimum_strategist_size_b > next.maximum_tactical_size_b) {
+      if (touchedKey === 'minimum_strategist_size_b') next.maximum_tactical_size_b = next.minimum_strategist_size_b
+      else next.minimum_strategist_size_b = next.maximum_tactical_size_b
+    }
+  }
+  return next
 }
 
 function AnthropicIcon({ style }: { style?: React.CSSProperties }) {
@@ -227,6 +356,7 @@ function providerAuthStatusUrl(provider: ProviderItem): string | undefined {
   return undefined
 }
 
+/** Render provider and model settings while catalog refresh continues in the background. */
 export function ModelsSection(_props?: ModelsSectionProps) {
   const t = _props?.t ?? ((key: keyof typeof en) => en[key])
   const presetLabel = (preset: ProviderPreset): string => preset.nameKey ? t(preset.nameKey) : preset.name
@@ -236,10 +366,70 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   const [providerAuthStatuses, setProviderAuthStatuses] = useState<Record<string, OAuthStatus>>({})
   const [presets, setPresets] = useState<ProviderPreset[]>(DEFAULT_PRESETS)
   const [models, setModels] = useState<ModelItem[]>([])
+  const [modelState, setModelState] = useState<unknown>(null)
+  const [modelStateFailed, setModelStateFailed] = useState(false)
+  const [expandedModelSections, setExpandedModelSections] = useState<ReadonlySet<string>>(() => new Set())
   const [routingStatus, setRoutingStatus] = useState<RoutingStatus>({ fast: null, reasoning: null, operational: null })
-  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 20, minimum_tactical_size_b: 200, minimum_strategist_size_b: 200, maximum_operational_size_b: 200, maximum_tactical_size_b: 1000, maximum_strategist_size_b: 1000, intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true, procedure_activation_threshold: 3 })
+  const [routingPolicy, setRoutingPolicy] = useState<ModelRoutingPolicy>({ minimum_operational_size_b: 8, minimum_tactical_size_b: 200, minimum_strategist_size_b: 200, maximum_operational_size_b: 200, maximum_tactical_size_b: 1000, maximum_strategist_size_b: 1000, intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true, procedure_activation_threshold: 3 })
+  const [activeIntelligenceLevel, setActiveIntelligenceLevel] = useState<ModelRoutingPolicy['intelligence_level'] | null>(null)
+  const currentIntelligenceLabel = t(ROUTING_INTELLIGENCE_LABELS[
+    activeIntelligenceLevel ?? (routingPolicy.auto_intelligence ? 'fastest' : routingPolicy.intelligence_level)
+  ])
   const [loading, setLoading] = useState<boolean>(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [rangeError, setRangeError] = useState<string | null>(null)
+  const [providerSyncWarning, setProviderSyncWarning] = useState<string | null>(null)
+  const [routingStatusError, setRoutingStatusError] = useState<string | null>(null)
+  const [providerLoadFailed, setProviderLoadFailed] = useState(false)
+  const [modelCatalogLoaded, setModelCatalogLoaded] = useState(false)
+  const policySaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingPolicySave = useRef<ModelRoutingPolicy | null>(null)
+  const policySaveQueue = useRef<Promise<void>>(Promise.resolve())
+  const syncedAgentId = useRef<string | null>(null)
+  const modelStateRequestId = useRef(0)
+  const chatModelStateRevision = useRef(0)
+
+  const applyModelState = useCallback((value: unknown): boolean => {
+    if (value === null || typeof value !== 'object') return false
+    setModelState(value)
+    setModelStateFailed(false)
+    if ('models' in value && Array.isArray(value.models)) setModels(value.models as ModelItem[])
+    if ('routing_status' in value) setRoutingStatus(readRoutingStatus(value.routing_status))
+    if ('routing_policy' in value) {
+      const policy = readModelRoutingPolicy(value.routing_policy)
+      if (policy !== null) {
+        setRoutingPolicy(policy)
+        setActiveIntelligenceLevel(policy.auto_intelligence ? 'fastest' : policy.intelligence_level)
+      }
+    }
+    if ('active_intelligence_level' in value && (value.active_intelligence_level === 'fastest'
+      || value.active_intelligence_level === 'balanced' || value.active_intelligence_level === 'smartest'
+      || value.active_intelligence_level === 'custom')) {
+      setActiveIntelligenceLevel(value.active_intelligence_level)
+    }
+    setModelCatalogLoaded(true)
+    return 'routing_status' in value
+  }, [])
+
+  const refreshModelState = useCallback(async (agentId: string): Promise<boolean> => {
+    const requestId = ++modelStateRequestId.current
+    try {
+      const response = await fetch(`${CHAT_BASE_URL}/v1/agents/${encodeURIComponent(agentId)}/models/state`, {
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!response.ok) throw new Error('Model state unavailable')
+      const state: unknown = await response.json()
+      if (requestId === modelStateRequestId.current) {
+        const loaded = applyModelState(state)
+        setModelStateFailed(!loaded)
+        return loaded
+      }
+      return true
+    } catch (_modelStateReadFailed) {
+      if (requestId === modelStateRequestId.current) setModelStateFailed(true)
+      return false
+    }
+  }, [applyModelState])
 
   // OAuth statuses
   const [openAIAuth, setOpenAIAuth] = useState<OAuthStatus | null>(null)
@@ -268,109 +458,138 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   const [deletingProviderId, setDeletingProviderId] = useState<string | null>(null)
 
   const loadData = useCallback(async () => {
+    const initialModelStateRevision = chatModelStateRevision.current
     try {
       setLoading(true)
       setErrorMsg(null)
+      setRangeError(null)
+      setProviderSyncWarning(null)
+      setRoutingStatusError(null)
+      setProviderLoadFailed(false)
+      setModelCatalogLoaded(false)
+      setModelState(null)
+      setModelStateFailed(false)
 
-      // 1. Always use client-side DEFAULT_PRESETS
       setPresets(DEFAULT_PRESETS)
-
-      // 2. Fetch agents
       let currentAgentId = activeAgentId
-      const agentRes = await fetch(`${CHAT_BASE_URL}/v1/agents`)
-      if (agentRes.ok) {
-        const agentData = await agentRes.json()
-        const agentList = Array.isArray(agentData) ? agentData : agentData.agents || []
-        if (agentList.length > 0) {
-          setAgents(agentList)
-          if (!agentList.some((a: AgentItem) => a.id === currentAgentId)) {
-            currentAgentId = agentList[0].id
-            setActiveAgentId(currentAgentId)
+      const agentRes = await fetch(`${CHAT_BASE_URL}/v1/agents`, { signal: AbortSignal.timeout(5000) })
+      if (!agentRes.ok) throw new Error(t('modelsProvidersLoadFailed'))
+      const agentData = await agentRes.json()
+      const agentList = Array.isArray(agentData) ? agentData : agentData.agents || []
+      if (agentList.length > 0) {
+        setAgents(agentList)
+        if (!agentList.some((agent: AgentItem) => agent.id === currentAgentId)) {
+          currentAgentId = agentList[0].id
+          setActiveAgentId(currentAgentId)
+        }
+      }
+
+      const providersRequest = fetch(`${CHAT_BASE_URL}/v1/providers`, { signal: AbortSignal.timeout(5000) })
+        .then(async response => {
+          if (!response.ok) throw new Error(t('modelsProvidersLoadFailed'))
+          const providerData = await response.json()
+          const loadedProviders: ProviderItem[] = Array.isArray(providerData) ? providerData : providerData.providers || []
+          setProviders(loadedProviders)
+          setProviderLoadFailed(false)
+          return loadedProviders
+        })
+        .catch((_error: unknown) => {
+          setProviders([])
+          setProviderLoadFailed(true)
+          return [] as ProviderItem[]
+        })
+        .finally(() => setLoading(false))
+
+      const modelsRequest = refreshModelState(currentAgentId)
+        .then(loaded => {
+          if (initialModelStateRevision === chatModelStateRevision.current) {
+            setRoutingStatusError(loaded ? null : t('modelsCurrentRoutingRefreshFailed'))
+            if (!loaded) setErrorMsg(t('modelsLoadFailed'))
           }
-        }
-      }
+        })
+        .catch(() => {
+          if (initialModelStateRevision === chatModelStateRevision.current) {
+            setRoutingStatusError(t('modelsCurrentRoutingRefreshFailed'))
+            setErrorMsg(t('modelsLoadFailed'))
+          }
+        })
 
-      // 3. Fetch providers
-      let loadedProviders: ProviderItem[] = []
-      const provRes = await fetch(`${CHAT_BASE_URL}/v1/providers`)
-      if (provRes.ok) {
-        const provData = await provRes.json()
-        loadedProviders = Array.isArray(provData) ? provData : provData.providers || []
-        setProviders(loadedProviders)
-        const statuses = await Promise.all(loadedProviders.map(async provider => {
-          const url = providerAuthStatusUrl(provider)
-          if (url === undefined) return undefined
-          const response = await fetch(url, { signal: AbortSignal.timeout(3000) }).catch(() => null)
-          if (!response?.ok) return undefined
-          const data: unknown = await response.json().catch(() => null)
-          if (data === null || typeof data !== 'object' || !('connected' in data) || typeof data.connected !== 'boolean') return undefined
-          return [provider.id, {
-            connected: data.connected,
-            ...('account_email' in data && typeof data.account_email === 'string' ? { account_email: data.account_email } : {}),
-          }] as const
-        }))
+
+      const [loadedProviders] = await Promise.all([providersRequest, modelsRequest])
+
+      void Promise.all(loadedProviders.map(async provider => {
+        const url = providerAuthStatusUrl(provider)
+        if (url === undefined) return undefined
+        const response = await fetch(url, { signal: AbortSignal.timeout(3000) }).catch(() => null)
+        if (!response?.ok) return undefined
+        const data: unknown = await response.json().catch(() => null)
+        if (data === null || typeof data !== 'object' || !('connected' in data) || typeof data.connected !== 'boolean') return undefined
+        return [provider.id, {
+          connected: data.connected,
+          ...('account_email' in data && typeof data.account_email === 'string' ? { account_email: data.account_email } : {}),
+        }] as const
+      })).then(statuses => {
         setProviderAuthStatuses(Object.fromEntries(statuses.filter((entry): entry is readonly [string, OAuthStatus] => entry !== undefined)))
-      }
+      })
 
-      // 4. Fetch models and the user-scoped runtime classification policy.
-      let loadedModels: ModelItem[] = []
-      await fetch(`${CHAT_BASE_URL}/v1/agents/${currentAgentId}/models/sync`, { method: 'POST' }).catch(() => undefined)
-      const modRes = await fetch(`${CHAT_BASE_URL}/v1/agents/${currentAgentId}/models`)
-      if (modRes.ok) {
-        const modData = await modRes.json()
-        loadedModels = Array.isArray(modData) ? modData : modData.models || []
-        setModels(loadedModels)
-      }
-      const policyRes = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`)
-      if (policyRes.ok) {
-        const policy = await policyRes.json() as Partial<ModelRoutingPolicy>
-        const minimumOperational = typeof policy.minimum_operational_size_b === 'number' ? policy.minimum_operational_size_b : 20
-        const minimumTactical = typeof policy.minimum_tactical_size_b === 'number'
-          ? policy.minimum_tactical_size_b
-          : typeof policy.minimum_fast_size_b === 'number' ? policy.minimum_fast_size_b : 200
-        const minimumStrategist = typeof policy.minimum_strategist_size_b === 'number'
-          ? policy.minimum_strategist_size_b
-          : typeof policy.reasoning_boundary_size_b === 'number' ? policy.reasoning_boundary_size_b : 200
-        if (minimumOperational >= 0 && minimumTactical >= 0 && minimumStrategist >= 0) {
-          setRoutingPolicy({
-            minimum_operational_size_b: minimumOperational,
-            minimum_tactical_size_b: minimumTactical,
-            minimum_strategist_size_b: minimumStrategist,
-            maximum_operational_size_b: typeof policy.maximum_operational_size_b === 'number' ? policy.maximum_operational_size_b : 200,
-            maximum_tactical_size_b: typeof policy.maximum_tactical_size_b === 'number' ? policy.maximum_tactical_size_b : 1000,
-            maximum_strategist_size_b: typeof policy.maximum_strategist_size_b === 'number' ? policy.maximum_strategist_size_b : 1000,
-            intelligence_level: policy.intelligence_level === 'fastest' || policy.intelligence_level === 'balanced' || policy.intelligence_level === 'smartest' || policy.intelligence_level === 'custom' ? policy.intelligence_level : 'fastest',
-            auto_intelligence: typeof policy.auto_intelligence === 'boolean' ? policy.auto_intelligence : true,
-            auto_cycle_models: typeof policy.auto_cycle_models === 'boolean' ? policy.auto_cycle_models : true,
-            procedure_activation_threshold: typeof policy.procedure_activation_threshold === 'number'
-              && Number.isInteger(policy.procedure_activation_threshold)
-              && policy.procedure_activation_threshold >= 1 && policy.procedure_activation_threshold <= 20
-              ? policy.procedure_activation_threshold : 3,
-          })
-        }
-      }
-      const routingRes = await fetch(`${CHAT_BASE_URL}/v1/agents/${currentAgentId}/models/routing-status`).catch(() => null)
-      if (routingRes?.ok) {
-        const routing = await routingRes.json()
-        if (routing !== null && typeof routing === 'object') {
-          setRoutingStatus({
-            fast: routing.fast && typeof routing.fast.id === 'string' ? routing.fast : null,
-            reasoning: routing.reasoning && typeof routing.reasoning.id === 'string' ? routing.reasoning : null,
-            operational: routing.operational && typeof routing.operational.id === 'string' ? routing.operational : null,
-          })
-        }
+      if (syncedAgentId.current !== currentAgentId) {
+        syncedAgentId.current = currentAgentId
+        void fetch(`${CHAT_BASE_URL}/v1/agents/${currentAgentId}/models/sync`, {
+          method: 'POST', signal: AbortSignal.timeout(30000),
+        }).then(async response => {
+          if (!response.ok) throw new Error(t('modelsSyncFailed'))
+          const result: unknown = await response.json()
+          const failedProviderIds = result !== null && typeof result === 'object' && 'failed_provider_ids' in result
+            && Array.isArray(result.failed_provider_ids)
+            ? result.failed_provider_ids.filter((id): id is string => typeof id === 'string') : []
+          const failedProviders = loadedProviders
+            .filter(provider => failedProviderIds.includes(provider.id))
+            .map(provider => providerDisplayLabel(provider, t))
+          setProviderSyncWarning(failedProviders.length > 0
+            ? t('modelsSyncProvidersFailed', { providers: failedProviders.join(', ') })
+            : null)
+          const routeViewsLoaded = await refreshModelState(currentAgentId)
+          setRoutingStatusError(routeViewsLoaded ? null : t('modelsCurrentRoutingRefreshFailed'))
+        }).catch(() => {
+          syncedAgentId.current = null
+          setProviderSyncWarning(t('modelsSyncFailed'))
+        })
       }
 
     } catch (_error: unknown) {
-      setErrorMsg(`Could not connect to Chat backend at ${CHAT_BASE_URL}. Ensure chat service is running.`)
+      setProviderLoadFailed(true)
     } finally {
       setLoading(false)
     }
-  }, [activeAgentId])
+  }, [activeAgentId, refreshModelState])
 
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  useEffect(() => {
+    const onModelState = (event: Event): void => {
+      if (!(event instanceof CustomEvent)) return
+      const value: unknown = event.detail
+      if (value === null || typeof value !== 'object' || !('routing_status' in value)) return
+      chatModelStateRevision.current += 1
+      modelStateRequestId.current += 1
+      applyModelState(value)
+      setRoutingStatusError(null)
+    }
+    window.addEventListener('analogai:chat-model-state', onModelState)
+    return () => window.removeEventListener('analogai:chat-model-state', onModelState)
+  }, [applyModelState])
+
+  useEffect(() => () => {
+    if (policySaveTimer.current !== null) clearTimeout(policySaveTimer.current)
+    const pending = pendingPolicySave.current
+    if (pending !== null) {
+      void fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pending),
+      }).catch((_error: unknown) => undefined)
+    }
+  }, [])
 
   useEffect(() => () => { oauthAttempt.current?.abort() }, [providerModalOpen, providerPreset])
 
@@ -692,16 +911,35 @@ export function ModelsSection(_props?: ModelsSectionProps) {
     }
   }
 
-  const updateRoutingPolicy = async (next: ModelRoutingPolicy) => {
+  const persistRoutingPolicy = (next: ModelRoutingPolicy) => {
+    const save = async () => {
+      try {
+        const response = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
+          signal: AbortSignal.timeout(10000),
+        })
+        if (!response.ok) throw new Error('Model routing policy was rejected')
+        setRangeError(null)
+        const routeViewsLoaded = await refreshModelState(activeAgentId)
+        setRoutingStatusError(routeViewsLoaded ? null : t('modelsCurrentRoutingRefreshFailed'))
+        _props?.modelsChanged?.()
+      } catch (_error: unknown) {
+        setRangeError(t('modelsRangeSaveFailed'))
+      }
+    }
+    policySaveQueue.current = policySaveQueue.current.then(save, save)
+  }
+
+  const updateRoutingPolicy = (next: ModelRoutingPolicy) => {
     if (Math.min(next.minimum_operational_size_b, next.minimum_tactical_size_b, next.minimum_strategist_size_b) < 0
       || next.minimum_operational_size_b > next.maximum_operational_size_b
       || next.minimum_tactical_size_b > next.maximum_tactical_size_b
       || next.minimum_strategist_size_b > next.maximum_strategist_size_b
-      || next.minimum_operational_size_b > next.minimum_tactical_size_b
-      || next.minimum_tactical_size_b > next.minimum_strategist_size_b
       || next.maximum_operational_size_b > next.maximum_tactical_size_b
-      || next.maximum_tactical_size_b > next.maximum_strategist_size_b) {
-      setErrorMsg(t('modelsRangeMustBeMonotonic'))
+      || next.maximum_tactical_size_b > next.maximum_strategist_size_b
+      || next.minimum_tactical_size_b > next.maximum_operational_size_b
+      || next.minimum_strategist_size_b > next.maximum_tactical_size_b) {
+      setRangeError(t('modelsRangeMustOverlap'))
       return
     }
     if (!Number.isInteger(next.procedure_activation_threshold)
@@ -710,15 +948,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       return
     }
     setRoutingPolicy(next)
-    const response = await fetch(`${CHAT_BASE_URL}/v1/model-routing-policy`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
-    })
-    await loadData()
-    if (response.ok) {
-      _props?.modelsChanged?.()
-    } else {
-      setErrorMsg('Failed to save model size thresholds.')
-    }
+    setRangeError(null)
+    persistRoutingPolicy(next)
   }
 
   const rangeHasModel = (role: 'operational' | 'tactical' | 'strategist', policy: ModelRoutingPolicy): boolean =>
@@ -736,41 +967,39 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       return modelMinimum <= maximum && modelMaximum >= minimum
     })
 
-  const changeRange = (role: 'operational' | 'tactical' | 'strategist', bound: 'minimum' | 'maximum', value: number) => {
-    const minimumKey = `minimum_${role === 'tactical' ? 'tactical' : role}_size_b` as keyof ModelRoutingPolicy
-    const maximumKey = `maximum_${role === 'tactical' ? 'tactical' : role}_size_b` as keyof ModelRoutingPolicy
-    const next = { ...routingPolicy, intelligence_level: 'custom' as const, [bound === 'minimum' ? minimumKey : maximumKey]: value }
-    const minimum = Number(next[minimumKey])
-    const maximum = Number(next[maximumKey])
-    if (minimum > maximum) {
-      setErrorMsg(t('modelsRangeInvalid'))
-      return
-    }
-    if (next.minimum_operational_size_b > next.minimum_tactical_size_b
-      || next.minimum_tactical_size_b > next.minimum_strategist_size_b
-      || next.maximum_operational_size_b > next.maximum_tactical_size_b
-      || next.maximum_tactical_size_b > next.maximum_strategist_size_b) {
-      setErrorMsg(t('modelsRangeMustBeMonotonic'))
-      return
-    }
-    if (!rangeHasModel(role, next)) {
-      setErrorMsg(t('modelsRangeMustIncludeModel'))
-      return
-    }
-    void updateRoutingPolicy(next)
+  const flushPendingPolicySave = () => {
+    if (policySaveTimer.current !== null) clearTimeout(policySaveTimer.current)
+    policySaveTimer.current = null
+    const next = pendingPolicySave.current
+    pendingPolicySave.current = null
+    if (next !== null) persistRoutingPolicy(next)
+  }
+
+  const updatePolicyFromControl = (next: ModelRoutingPolicy) => {
+    flushPendingPolicySave()
+    updateRoutingPolicy(next)
+  }
+
+  const changeRange = (role: ModelSizeRole, bound: ModelSizeBound, value: number) => {
+    const next = changedRangePolicy(routingPolicy, role, bound, sliderPositionToModelSize(value))
+    setRoutingPolicy(next)
+    setRangeError(null)
+    pendingPolicySave.current = next
+    if (policySaveTimer.current !== null) clearTimeout(policySaveTimer.current)
+    policySaveTimer.current = setTimeout(flushPendingPolicySave, 350)
   }
 
   const applyIntelligenceLevel = (level: ModelRoutingPolicy['intelligence_level']) => {
     if (level === 'custom') {
-      void updateRoutingPolicy({ ...routingPolicy, intelligence_level: 'custom' })
+      updatePolicyFromControl({ ...routingPolicy, intelligence_level: 'custom' })
       return
     }
     const ranges = {
-      fastest: { minimum_operational_size_b: 20, maximum_operational_size_b: 200, minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000, minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000 },
-      balanced: { minimum_operational_size_b: 20, maximum_operational_size_b: 200, minimum_tactical_size_b: 1500, maximum_tactical_size_b: 2500, minimum_strategist_size_b: 3000, maximum_strategist_size_b: 5000 },
-      smartest: { minimum_operational_size_b: 20, maximum_operational_size_b: 200, minimum_tactical_size_b: 6000, maximum_tactical_size_b: 10000, minimum_strategist_size_b: 6000, maximum_strategist_size_b: 10000 },
+      fastest: { minimum_operational_size_b: 8, maximum_operational_size_b: 200, minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000, minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000 },
+      balanced: { minimum_operational_size_b: 8, maximum_operational_size_b: 200, minimum_tactical_size_b: 200, maximum_tactical_size_b: 2500, minimum_strategist_size_b: 2500, maximum_strategist_size_b: 5000 },
+      smartest: { minimum_operational_size_b: 8, maximum_operational_size_b: 200, minimum_tactical_size_b: 200, maximum_tactical_size_b: 10000, minimum_strategist_size_b: 6000, maximum_strategist_size_b: 10000 },
     }[level]
-    void updateRoutingPolicy({ ...routingPolicy, ...ranges, intelligence_level: level })
+    updatePolicyFromControl({ ...routingPolicy, ...ranges, intelligence_level: level })
   }
 
   const getModelRoles = (model: ModelItem): readonly string[] => model.roles ?? []
@@ -779,6 +1008,13 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   const reasoningModels = models.filter(m => getModelRoles(m).includes('reasoning')).sort(byParameterSize)
   const fastModels = models.filter(m => getModelRoles(m).includes('fast')).sort(byParameterSize)
   const excludedModels = models.filter(m => m.routing_eligible === false || getModelRoles(m).length === 0)
+  const unmatchedRangeLabels = modelCatalogLoaded
+    ? ([
+      ['operational', t('modelsOperationalMinimum')],
+      ['tactical', t('modelsTacticalMinimum')],
+      ['strategist', t('modelsStrategistMinimum')],
+    ] as const).filter(([role]) => !rangeHasModel(role, routingPolicy)).map(([, label]) => label)
+    : []
   const getProviderName = (provId?: string) => {
     if (!provId) return 'None'
     const found = providers.find(p => p.id === provId)
@@ -786,39 +1022,63 @@ export function ModelsSection(_props?: ModelsSectionProps) {
   }
 
   const isSelectedOAuth = providerPreset === 'openai_oauth' || providerPreset === 'anthropic_oauth'
-  const renderModelRows = (sectionModels: ModelItem[], emptyMessage: string) => (
-    <div className={styles.modelTableCard}>
-      {sectionModels.length === 0 ? (
-        <div className={styles.emptyState}>{emptyMessage}</div>
-      ) : sectionModels.map(model => {
-        const current = routingStatus.fast?.id === model.id || routingStatus.reasoning?.id === model.id
-        const estimated = model.parameter_size_source === 'comparative_estimate'
-        const count = model.parameter_size_b
-        const minimum = model.parameter_size_min_b
-        const maximum = model.parameter_size_max_b
-        const size = count == null ? t('modelsSizeUnknown')
-          : estimated && minimum != null && maximum != null && minimum !== maximum
-            ? `~${formatParameterSize(minimum)}–${formatParameterSize(maximum)}`
-            : estimated && minimum != null && maximum == null
-              ? `~${formatParameterSize(minimum)}+`
-              : `${estimated ? '~' : ''}${formatParameterSize(count)}`
-        return (
-          <div className={`${styles.modelRow} ${current ? styles.currentModelRow : ''}`} key={model.id}>
-            <div className={styles.modelInfo}>
-              <div className={styles.modelNameRow}>
-                <strong>{getModelName(model)}</strong>
-                {current && <span className={styles.currentBadge}>{t('modelsCurrentBadge')}</span>}
+  const renderModelRows = (sectionId: string, sectionModels: ModelItem[], emptyMessage: string) => {
+    const expanded = expandedModelSections.has(sectionId)
+    const visibleModels = expanded ? sectionModels : sectionModels.slice(0, MODEL_LIST_PREVIEW_COUNT)
+    return <>
+      <div className={styles.modelTableCard} id={`model-list-${sectionId}`}>
+        {sectionModels.length === 0 ? (
+          <div className={styles.emptyState}>{emptyMessage}</div>
+        ) : visibleModels.map(model => {
+          const current = routingStatus.fast?.id === model.id
+            || routingStatus.reasoning?.id === model.id
+            || routingStatus.operational?.id === model.id
+          const estimated = model.parameter_size_source === 'comparative_estimate'
+          const count = model.parameter_size_b
+          const minimum = model.parameter_size_min_b
+          const maximum = model.parameter_size_max_b
+          const size = count == null ? t('modelsSizeUnknown')
+            : estimated && minimum != null && maximum != null && minimum !== maximum
+              ? `~${formatParameterSize(minimum)}–${formatParameterSize(maximum)}`
+              : estimated && minimum != null && maximum == null
+                ? `~${formatParameterSize(minimum)}+`
+                : `${estimated ? '~' : ''}${formatParameterSize(count)}`
+          return (
+            <div className={`${styles.modelRow} ${current ? styles.currentModelRow : ''}`} key={model.id}>
+              <div className={styles.modelInfo}>
+                <div className={styles.modelNameRow}>
+                  <strong>{getModelName(model)}</strong>
+                  {current && <span className={styles.currentBadge}>{t('modelsCurrentBadge')}</span>}
+                </div>
+                <span className={styles.modelMeta}>{getProviderName(model.provider_id)} · {size}</span>
               </div>
-              <span className={styles.modelMeta}>{getProviderName(model.provider_id)} · {size}</span>
+              <div className={styles.modelRowActions}>
+                <Button variant="ghost" className={styles.deleteButton} onClick={() => { void handleDeleteModel(model.id) }}>Delete</Button>
+              </div>
             </div>
-            <div className={styles.modelRowActions}>
-              <Button variant="ghost" className={styles.deleteButton} onClick={() => { void handleDeleteModel(model.id) }}>Delete</Button>
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
+          )
+        })}
+      </div>
+      {sectionModels.length > MODEL_LIST_PREVIEW_COUNT && (
+        <Button
+          variant="outline"
+          className={styles.modelRowsToggle}
+          aria-expanded={expanded}
+          aria-controls={`model-list-${sectionId}`}
+          onClick={() => {
+            setExpandedModelSections(current => {
+              const next = new Set(current)
+              if (expanded) next.delete(sectionId)
+              else next.add(sectionId)
+              return next
+            })
+          }}
+        >
+          {expanded ? t('modelsShowLess') : t('modelsShowMore', { count: String(sectionModels.length - MODEL_LIST_PREVIEW_COUNT) })}
+        </Button>
+      )}
+    </>
+  }
 
   return (
     <div className={styles.section}>
@@ -833,6 +1093,16 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       {errorMsg && !providerModalOpen && (
         <div className={styles.diagnosticBanner}>
           {errorMsg}
+        </div>
+      )}
+      {providerSyncWarning && !providerModalOpen && (
+        <div className={styles.diagnosticBanner} role="status">
+          {providerSyncWarning}
+        </div>
+      )}
+      {routingStatusError && !providerModalOpen && (
+        <div className={styles.diagnosticBanner} role="status">
+          {routingStatusError}
         </div>
       )}
 
@@ -857,7 +1127,12 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               {providers.length === 0 ? (
                 <tr>
                   <td colSpan={4} className={styles.emptyState}>
-                    {loading ? 'Loading providers...' : 'No providers configured yet. Click "+ Add Provider" below.'}
+                    {providerLoadFailed ? (
+                      <>
+                        {t('modelsProvidersLoadFailed')}
+                        <Button variant="outline" onClick={() => { void loadData() }}>{t('retry')}</Button>
+                      </>
+                    ) : loading ? 'Loading providers...' : 'No providers configured yet. Click "+ Add Provider" below.'}
                   </td>
                 </tr>
               ) : (
@@ -918,20 +1193,28 @@ export function ModelsSection(_props?: ModelsSectionProps) {
       <div className={styles.sectionBlock}>
         <div className={styles.sectionHeaderWithSubtitle}>
           <h3 className={styles.sectionTitle}>Models</h3>
-          <p className={styles.sectionSubtitle}>{t('modelsRuntimeClassification')} {t('modelsParameterSizeHint')}</p>
+          <p className={styles.sectionSubtitle}>
+            {t('modelsRuntimeClassification')} {t('modelsParameterSizeHint')} {t('modelsCatalogVsComposerHint')}
+          </p>
         </div>
         <div className={styles.routingPolicyBox}>
           <div className={styles.sectionHeaderWithSubtitle}>
             <strong>{t('modelsThresholdTitle')}</strong>
             <span className={styles.sectionSubtitle}>{t('modelsThresholdHint')}</span>
           </div>
+          {rangeError && <div className={styles.rangeError} role="alert">{rangeError}</div>}
+          {unmatchedRangeLabels.length > 0 && (
+            <div className={styles.rangeError} role="alert" aria-live="assertive">
+              {t('modelsNoMatchingModels', { categories: unmatchedRangeLabels.join(', ') })}
+            </div>
+          )}
           <div className={styles.routingToggleRow}>
             <div>
               <strong>{t('modelsIntelligence')}</strong>
               <span className={styles.sectionSubtitle}>{t('modelsIntelligenceHint')}</span>
             </div>
             <select className={styles.intelligenceSelect} aria-label={t('modelsIntelligence')} value={routingPolicy.intelligence_level} onChange={event => applyIntelligenceLevel(event.target.value as ModelRoutingPolicy['intelligence_level'])}>
-              <option value="fastest">{t('modelsFastest')}</option>
+              <option value="fastest">{t('modelsCostEffective')}</option>
               <option value="balanced">{t('modelsBalanced')}</option>
               <option value="smartest">{t('modelsSmartest')}</option>
               <option value="custom">{t('modelsCustom')}</option>
@@ -942,7 +1225,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               <strong>{t('modelsAutoIntelligence')}</strong>
               <span className={styles.sectionSubtitle}>{t('modelsAutoIntelligenceHint')}</span>
             </div>
-            <Switch checked={routingPolicy.auto_intelligence} label={t('modelsAutoIntelligence')} onChange={auto_intelligence => { void updateRoutingPolicy({ ...routingPolicy, auto_intelligence }) }} />
+            <Switch checked={routingPolicy.auto_intelligence} label={t('modelsAutoIntelligence')} onChange={auto_intelligence => updatePolicyFromControl({ ...routingPolicy, auto_intelligence })} />
           </div>
           <div className={styles.routingToggleRow}>
             <div>
@@ -952,7 +1235,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
             <Switch
               checked={routingPolicy.auto_cycle_models}
               label={t('modelsAutoCycle')}
-              onChange={(auto_cycle_models) => { void updateRoutingPolicy({ ...routingPolicy, auto_cycle_models }) }}
+              onChange={(auto_cycle_models) => updatePolicyFromControl({ ...routingPolicy, auto_cycle_models })}
             />
           </div>
           <div className={styles.routingToggleRow}>
@@ -965,7 +1248,7 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               aria-label={t('procedureActivationThreshold')}
               value={routingPolicy.procedure_activation_threshold}
               onChange={event => {
-                void updateRoutingPolicy({
+                updatePolicyFromControl({
                   ...routingPolicy,
                   procedure_activation_threshold: Number(event.target.value),
                 })
@@ -981,8 +1264,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               <span>{t('modelsOperationalMinimum')}</span>
               <div className={styles.thresholdRangeControl}>
                 <div className={styles.dualSlider}>
-                  <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="1000" step="1" value={routingPolicy.minimum_operational_size_b} onChange={event => changeRange('operational', 'minimum', Number(event.target.value))} />
-                  <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="1000" step="1" value={routingPolicy.maximum_operational_size_b} onChange={event => changeRange('operational', 'maximum', Number(event.target.value))} />
+                  <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max={MODEL_SIZE_SLIDER_STEPS} step="1" value={modelSizeToSliderPosition(routingPolicy.minimum_operational_size_b)} onChange={event => changeRange('operational', 'minimum', Number(event.target.value))} onPointerUp={flushPendingPolicySave} onKeyUp={flushPendingPolicySave} />
+                  <input aria-label={`${t('modelsOperationalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max={MODEL_SIZE_SLIDER_STEPS} step="1" value={modelSizeToSliderPosition(routingPolicy.maximum_operational_size_b)} onChange={event => changeRange('operational', 'maximum', Number(event.target.value))} onPointerUp={flushPendingPolicySave} onKeyUp={flushPendingPolicySave} />
                 </div>
                 <div className={styles.dualSliderLabels}>
                   <span aria-hidden="true">{formatParameterSize(routingPolicy.minimum_operational_size_b)}</span>
@@ -994,8 +1277,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               <span>{t('modelsTacticalMinimum')}</span>
               <div className={styles.thresholdRangeControl}>
                 <div className={styles.dualSlider}>
-                  <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="5000" step="1" value={routingPolicy.minimum_tactical_size_b} onChange={event => changeRange('tactical', 'minimum', Number(event.target.value))} />
-                  <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="5000" step="1" value={routingPolicy.maximum_tactical_size_b} onChange={event => changeRange('tactical', 'maximum', Number(event.target.value))} />
+                  <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max={MODEL_SIZE_SLIDER_STEPS} step="1" value={modelSizeToSliderPosition(routingPolicy.minimum_tactical_size_b)} onChange={event => changeRange('tactical', 'minimum', Number(event.target.value))} onPointerUp={flushPendingPolicySave} onKeyUp={flushPendingPolicySave} />
+                  <input aria-label={`${t('modelsTacticalMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max={MODEL_SIZE_SLIDER_STEPS} step="1" value={modelSizeToSliderPosition(routingPolicy.maximum_tactical_size_b)} onChange={event => changeRange('tactical', 'maximum', Number(event.target.value))} onPointerUp={flushPendingPolicySave} onKeyUp={flushPendingPolicySave} />
                 </div>
                 <div className={styles.dualSliderLabels}>
                   <span aria-hidden="true">{formatParameterSize(routingPolicy.minimum_tactical_size_b)}</span>
@@ -1007,8 +1290,8 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               <span>{t('modelsStrategistMinimum')}</span>
               <div className={styles.thresholdRangeControl}>
                 <div className={styles.dualSlider}>
-                  <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.minimum_strategist_size_b} onChange={event => changeRange('strategist', 'minimum', Number(event.target.value))} />
-                  <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max="10000" step="1" value={routingPolicy.maximum_strategist_size_b} onChange={event => changeRange('strategist', 'maximum', Number(event.target.value))} />
+                  <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMinimum')}`} type="range" min="0" max={MODEL_SIZE_SLIDER_STEPS} step="1" value={modelSizeToSliderPosition(routingPolicy.minimum_strategist_size_b)} onChange={event => changeRange('strategist', 'minimum', Number(event.target.value))} onPointerUp={flushPendingPolicySave} onKeyUp={flushPendingPolicySave} />
+                  <input aria-label={`${t('modelsStrategistMinimum')} ${t('modelsMaximum')}`} type="range" min="0" max={MODEL_SIZE_SLIDER_STEPS} step="1" value={modelSizeToSliderPosition(routingPolicy.maximum_strategist_size_b)} onChange={event => changeRange('strategist', 'maximum', Number(event.target.value))} onPointerUp={flushPendingPolicySave} onKeyUp={flushPendingPolicySave} />
                 </div>
                 <div className={styles.dualSliderLabels}>
                   <span aria-hidden="true">{formatParameterSize(routingPolicy.minimum_strategist_size_b)}</span>
@@ -1022,37 +1305,47 @@ export function ModelsSection(_props?: ModelsSectionProps) {
         <div className={styles.modelListHeader}>
           <Button variant="primary" onClick={openAddModelModal}>{t('modelsAdd')}</Button>
         </div>
-        <div className={styles.currentModelBox}>
-          <span>
-            {t('modelsCurrentFast')}: <strong>{routingStatus.fast?.name ?? t('modelsCurrentNone')}</strong>
-          </span>
-          <span>
-            {t('modelsCurrentReasoning')}: <strong>{routingStatus.reasoning?.name ?? t('modelsCurrentNone')}</strong>
-          </span>
-          <span>
-            {t('modelsCurrentOperational')}: <strong>{routingStatus.operational?.name ?? t('modelsCurrentNone')}</strong>
-          </span>
-        </div>
+        <section className={styles.currentRoutes} aria-label={t('modelsSelectedRoutesTitle')}>
+          <div className={styles.currentRoutesHeader}>
+            <IconSparkleRegular size={16} />
+            <strong>{t('modelsSelectedRoutesTitle')}</strong>
+            <span>{currentIntelligenceLabel}</span>
+          </div>
+          <div className={styles.currentRouteModels}>
+            <div className={styles.currentRouteModel}>
+              <span>{t('modelsRouteOperational')}</span>
+              <strong>{currentModelName(routingStatus.operational, t('modelsCurrentNone'))}</strong>
+            </div>
+            <div className={styles.currentRouteModel}>
+              <span>{t('modelsRouteTactical')}</span>
+              <strong>{currentModelName(routingStatus.fast, t('modelsCurrentNone'))}</strong>
+            </div>
+            <div className={styles.currentRouteModel}>
+              <span>{t('modelsRouteStrategist')}</span>
+              <strong>{currentModelName(routingStatus.reasoning, t('modelsCurrentNone'))}</strong>
+            </div>
+          </div>
+        </section>
         <div className={styles.modelListSection}>
           <div className={styles.modelSectionHeader}>
             <h4 className={styles.modelSectionTitle}>{t('modelsOperationalSectionTitle')}</h4>
             <span className={styles.sectionSubtitle}>{t('modelsOperationalSectionHint')}</span>
           </div>
-          {renderModelRows(operationalModels, t('modelsNoOperationalModels'))}
+          {renderModelRows('operational', operationalModels, t('modelsNoOperationalModels'))}
         </div>
         <div className={styles.modelListSection}>
           <div className={styles.modelSectionHeader}>
             <h4 className={styles.modelSectionTitle}>{t('modelsFastSectionTitle')}</h4>
             <span className={styles.sectionSubtitle}>{t('modelsFastSectionHint')}</span>
           </div>
-          {renderModelRows(fastModels, t('modelsNoFastModels'))}
+          {renderModelRows('tactical', fastModels, t('modelsNoFastModels'))}
         </div>
         <div className={styles.modelListSection}>
           <div className={styles.modelSectionHeader}>
             <h4 className={styles.modelSectionTitle}>{t('modelsReasoningSectionTitle')}</h4>
             <span className={styles.sectionSubtitle}>{t('modelsReasoningSectionHint')}</span>
           </div>
-          {renderModelRows(reasoningModels, t('modelsNoReasoningModels'))}
+          {renderModelRows('strategist', reasoningModels, t('modelsNoReasoningModels'))}
         </div>
         {excludedModels.length > 0 && (
           <div className={styles.modelListSection}>
@@ -1060,13 +1353,24 @@ export function ModelsSection(_props?: ModelsSectionProps) {
               <h4 className={styles.modelSectionTitle}>{t('modelsExcludedSectionTitle')}</h4>
               <span className={styles.sectionSubtitle}>{t('modelsExcludedSectionHint')}</span>
             </div>
-            {renderModelRows(excludedModels, t('modelsNoneDiscovered'))}
+            {renderModelRows('unavailable', excludedModels, t('modelsNoneDiscovered'))}
           </div>
         )}
         {models.length === 0 && <div className={styles.emptyState}>{t('modelsNoneDiscovered')}</div>}
       </div>
 
-      <TaskModelAllocation agentId={activeAgentId} t={t} onChanged={_props?.modelsChanged} />
+      <TaskModelAllocation
+        agentId={activeAgentId}
+        t={t}
+        modelState={modelState}
+        loading={loading || !modelCatalogLoaded}
+        failed={modelStateFailed}
+        onRetry={() => { void refreshModelState(activeAgentId) }}
+        onChanged={() => {
+          _props?.modelsChanged?.()
+          void refreshModelState(activeAgentId)
+        }}
+      />
 
       {/* Add / Edit Provider Modal */}
       {providerModalOpen && (

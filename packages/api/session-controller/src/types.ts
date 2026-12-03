@@ -172,20 +172,23 @@ export interface ModelCatalog {
 /** One concrete model option in a Chat routing role. */
 export interface ChatModelRoute {
   readonly provider: string
+  /** Provider model name, not Chat's internal model-row ID. */
   readonly model: string
   readonly name: string
   readonly parameterSizeB?: number
 }
 
-/** Chat's independently selected routing roles and their available options. */
+/** Chat's saved route preferences, available options, and live next candidates. */
 export interface ChatModelRoutes {
   readonly operational?: readonly ChatModelRoute[]
   readonly tactical: readonly ChatModelRoute[]
   readonly strategist: readonly ChatModelRoute[]
+  /** Saved route preferences, which can differ from a live ring after failover. */
   readonly selectedOperational?: ChatModelRoute | null
   readonly selectedTactical: ChatModelRoute | null
   readonly selectedStrategist: ChatModelRoute | null
-  /** The next tactical and strategist nodes in Chat's circular route rings. */
+  /** The next operational, tactical, and strategist nodes in Chat's circular route rings. */
+  readonly currentOperational?: ChatModelRoute | null
   readonly currentTactical: ChatModelRoute | null
   readonly currentStrategist: ChatModelRoute | null
   /** The last node that completed a request successfully for each role. */
@@ -195,13 +198,15 @@ export interface ChatModelRoutes {
   readonly autoCycleModels?: boolean
   readonly intelligenceLevel?: 'fastest' | 'balanced' | 'smartest' | 'custom'
   readonly autoIntelligence?: boolean
+  /** Intelligence profile currently used for route selection after automatic adjustment. */
+  readonly activeIntelligenceLevel?: 'fastest' | 'balanced' | 'smartest' | 'custom'
 }
 
-/** Concrete Chat routes submitted together by the composer dialog. */
+/** Available Chat route choices and routing preferences submitted by the composer dialog. */
 export interface ChatModelRouteSelection {
   readonly operational?: ModelSelection | undefined
-  readonly tactical: ModelSelection
-  readonly strategist: ModelSelection
+  readonly tactical?: ModelSelection | undefined
+  readonly strategist?: ModelSelection | undefined
   readonly intelligenceLevel?: 'fastest' | 'balanced' | 'smartest' | 'custom' | undefined
   readonly autoIntelligence?: boolean | undefined
 }

@@ -903,7 +903,31 @@ it('restores the account model name after login without changing the saved route
   expect(directory.getSnapshot().current).toEqual(selected)
 })
 
-it('edits Chat model routes and agent intelligence in separate dialogs', async () => {
+it('edits Chat model routes and intelligence in one dialog without a route summary card', async () => {
+  const route = (name: string, parameterSizeB: number) => ({
+    name,
+    provider_id: 'gemini-provider',
+    parameter_size_b: parameterSizeB,
+  })
+  const previews = {
+    fastest: {
+      operational: { selected: route('gemini-2.5-flash', 70), options: [route('gemini-2.5-flash', 70), route('gemini-3-flash-preview', 80)] },
+      tactical: { selected: route('gemini-3-flash-preview', 80), options: [route('gemini-3-flash-preview', 80), route('gemini-2.5-pro', 500)] },
+      strategist: { selected: route('gemini-3.1-pro-preview', 6000), options: [route('gemini-3.1-pro-preview', 6000)] },
+    },
+    balanced: {
+      operational: { selected: route('gemini-3-flash-preview', 80), options: [route('gemini-2.5-flash', 70), route('gemini-3-flash-preview', 80)] },
+      tactical: { selected: route('gemini-2.5-pro', 500), options: [route('gemini-2.5-pro', 500)] },
+      strategist: { selected: route('gemini-3.1-pro-preview', 3000), options: [route('gemini-3.1-pro-preview', 3000)] },
+    },
+  }
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    const level = url.searchParams.get('intelligence_level')
+    const preview = level === 'balanced' ? previews.balanced : previews.fastest
+    return new Response(JSON.stringify(preview), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  onTestFinished(() => { vi.unstubAllGlobals() })
   const chatRoutes = {
     operational: [
       { provider: 'gemini-provider', model: 'gemini-2.5-flash', name: 'gemini-2.5-flash', parameterSizeB: 70 },
@@ -917,71 +941,162 @@ it('edits Chat model routes and agent intelligence in separate dialogs', async (
       { provider: 'gemini-provider', model: 'gemini-2.5-pro', name: 'gemini-2.5-pro', parameterSizeB: 500 },
       { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview', name: 'gemini-3.1-pro-preview', parameterSizeB: 500 },
     ],
-    selectedOperational: { provider: 'gemini-provider', model: 'gemini-2.5-flash', name: 'gemini-2.5-flash', parameterSizeB: 70 },
-    selectedTactical: { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
+    selectedOperational: { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
+    selectedTactical: { provider: 'gemini-provider', model: 'gemini-2.5-flash', name: 'gemini-2.5-flash', parameterSizeB: 70 },
     selectedStrategist: { provider: 'gemini-provider', model: 'gemini-2.5-pro', name: 'gemini-2.5-pro', parameterSizeB: 500 },
-    currentTactical: null,
-    currentStrategist: null,
+    currentOperational: { provider: 'gemini-provider', model: 'gemini-3-flash-preview', name: 'gemini-3-flash-preview', parameterSizeB: 80 },
+    currentTactical: { provider: 'gemini-provider', model: 'gemini-2.5-pro', name: 'gemini-2.5-pro', parameterSizeB: 500 },
+    currentStrategist: { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview', name: 'gemini-3.1-pro-preview', parameterSizeB: 500 },
     intelligenceLevel: 'smartest',
     autoCycleModels: true,
     autoIntelligence: true,
+    activeIntelligenceLevel: 'fastest',
   } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
   const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
   const selectChatRoutes = vi.fn(async (_routes: ChatModelRouteSelection) => ({ ok: true as const, value: undefined }))
-  render(<ModelSelect
-    locked={false}
-    available
-    directory={directory}
-    load={vi.fn()}
-    select={vi.fn()}
-    selectChatRoutes={selectChatRoutes}
-    t={t}
-  />)
+  render(
+    <ModelSelect
+      locked={false}
+      available
+      directory={directory}
+      load={vi.fn()}
+      select={vi.fn()}
+      selectChatRoutes={selectChatRoutes}
+      t={t}
+    />
+  )
 
-  const trigger = screen.getByRole('button', { name: /选择 Chat 模型/ })
-  expect(trigger.textContent).toContain('gemini-3-flash-preview/gemini-2.5-pro')
-  expect(trigger.getAttribute('aria-label')).toContain('最智能')
+  const trigger = screen.getByRole('button', { name: /打开模型路由设置/ })
+  expect(trigger.textContent).toContain('高性价比')
+  expect(trigger.textContent).not.toContain('智能等级')
+  expect(trigger.querySelector('svg')?.getAttribute('width')).toBe('14')
+  expect(trigger.querySelector('svg')?.getAttribute('height')).toBe('14')
+  expect(trigger.querySelector('svg[viewBox="0 0 24 24"]')).not.toBeNull()
+  const modelSummary = screen.getByText('gemini-3-flash-preview / gemini-2.5-pro / gemini-3.1-pro-preview', { exact: true })
+  expect(modelSummary.textContent).toBe('gemini-3-flash-preview / gemini-2.5-pro / gemini-3.1-pro-preview')
+  expect(modelSummary.tagName).toBe('SPAN')
+  expect(trigger.textContent).not.toContain('gemini')
   expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
   fireEvent.click(trigger)
 
   expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(screen.getByRole('dialog').querySelector('svg[viewBox="0 0 24 24"]')).not.toBeNull()
+  expect(screen.queryByText(/路由预览/)).toBeNull()
   expect(screen.queryByRole('menu')).toBeNull()
+  expect(screen.getByRole('link', { name: '自定义设置' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '智能等级: 最智能' })).toBeNull()
   const operational = screen.getByRole('combobox', { name: '操作模型' }) as HTMLSelectElement
   const tactical = screen.getByRole('combobox', { name: '战术模型' }) as HTMLSelectElement
   const strategist = screen.getByRole('combobox', { name: '战略模型' }) as HTMLSelectElement
+  const intelligence = screen.getByRole('combobox', { name: '智能等级' }) as HTMLSelectElement
+  await waitFor(() => {
+    expect(Array.from(strategist.options).map(option => option.textContent)).toEqual(['gemini-3.1-pro-preview'])
+    expect(operational.value).toBe('gemini-provider\u0000gemini-3-flash-preview')
+    expect(tactical.value).toBe('gemini-provider\u0000gemini-2.5-pro')
+    expect(strategist.value).toBe('gemini-provider\u0000gemini-3.1-pro-preview')
+  })
+  expect(intelligence.value).toBe('fastest')
   expect(Array.from(operational.options).map(option => option.textContent)).toEqual(['gemini-2.5-flash', 'gemini-3-flash-preview'])
-  expect(Array.from(tactical.options).map(option => option.textContent)).toEqual(['gemini-3-flash-preview', 'gemini-2.5-flash'])
-  expect(Array.from(strategist.options).map(option => option.textContent)).toEqual(['gemini-2.5-pro', 'gemini-3.1-pro-preview'])
-  fireEvent.change(tactical, { target: { value: 'gemini-provider\u0000gemini-2.5-flash' } })
-  fireEvent.change(strategist, { target: { value: 'gemini-provider\u0000gemini-3.1-pro-preview' } })
+  expect(Array.from(tactical.options).map(option => option.textContent)).toEqual(['gemini-3-flash-preview', 'gemini-2.5-pro'])
+  expect(Array.from(strategist.options).map(option => option.textContent)).toEqual(['gemini-3.1-pro-preview'])
+  fireEvent.change(intelligence, { target: { value: 'balanced' } })
+  await waitFor(() => {
+    expect(screen.queryByText(/路由预览/)).toBeNull()
+    expect(Array.from(tactical.options).map(option => option.textContent)).toEqual(['gemini-2.5-pro'])
+    expect(Array.from(strategist.options).map(option => option.textContent)).toEqual(['gemini-3.1-pro-preview'])
+    expect(operational.value).toBe('gemini-provider\u0000gemini-3-flash-preview')
+    expect(tactical.value).toBe('gemini-provider\u0000gemini-2.5-pro')
+    expect(strategist.value).toBe('gemini-provider\u0000gemini-3.1-pro-preview')
+  })
+  fireEvent.change(operational, { target: { value: 'gemini-provider\u0000gemini-2.5-flash' } })
+  expect(screen.getAllByText('gemini-2.5-pro').length).toBeGreaterThan(0)
   const autoCycle = screen.getByRole('switch', { name: '自动轮换模型' })
   expect(autoCycle.getAttribute('aria-checked')).toBe('true')
-  fireEvent.click(screen.getByRole('button', { name: '保存' }))
-
-  await waitFor(() => {
-    expect(selectChatRoutes).toHaveBeenCalledWith({
-      operational: { provider: 'gemini-provider', model: 'gemini-2.5-flash' },
-      tactical: { provider: 'gemini-provider', model: 'gemini-2.5-flash' },
-      strategist: { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview' },
-    }, true, 'smartest', true)
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  fireEvent.click(screen.getByRole('button', { name: '智能等级: 最智能' }))
-  expect(screen.getByRole('dialog')).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', { name: '均衡' }))
   const autoIntelligence = screen.getByRole('switch', { name: '自动调整智能等级' })
   expect(autoIntelligence.getAttribute('aria-checked')).toBe('true')
   fireEvent.click(autoIntelligence)
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
   await waitFor(() => {
-    expect(selectChatRoutes).toHaveBeenLastCalledWith({
+    expect(selectChatRoutes).toHaveBeenCalledWith({
       operational: { provider: 'gemini-provider', model: 'gemini-2.5-flash' },
-      tactical: { provider: 'gemini-provider', model: 'gemini-3-flash-preview' },
-      strategist: { provider: 'gemini-provider', model: 'gemini-2.5-pro' },
+      tactical: { provider: 'gemini-provider', model: 'gemini-2.5-pro' },
+      strategist: { provider: 'gemini-provider', model: 'gemini-3.1-pro-preview' },
     }, true, 'balanced', false)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+it('saves routing preferences while no route model is eligible', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    operational: { selected: null, options: [] },
+    tactical: { selected: null, options: [] },
+    strategist: { selected: null, options: [] },
+  })))
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const chatRoutes = {
+    operational: [],
+    tactical: [],
+    strategist: [],
+    selectedOperational: null,
+    selectedTactical: null,
+    selectedStrategist: null,
+    currentTactical: null,
+    currentStrategist: null,
+    autoCycleModels: true,
+    intelligenceLevel: 'fastest',
+    autoIntelligence: true,
+  } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
+  const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
+  const selectChatRoutes = vi.fn(async (_routes: ChatModelRouteSelection) => ({ ok: true as const, value: undefined }))
+
+  render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} selectChatRoutes={selectChatRoutes} t={t} />)
+  fireEvent.click(screen.getByRole('button', { name: /打开模型路由设置/ }))
+
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+  const save = await screen.findByRole('button', { name: '保存' })
+  await waitFor(() => { expect(save.hasAttribute('disabled')).toBe(false) })
+  fireEvent.click(save)
+
+  await waitFor(() => {
+    expect(selectChatRoutes).toHaveBeenCalledWith({}, true, 'fastest', true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+it('keeps Custom model routes editable without requesting filtered model choices', async () => {
+  const route = { provider: 'local', model: 'model-a', name: 'local/model-a' }
+  const chatRoutes = {
+    operational: [route],
+    tactical: [route],
+    strategist: [route],
+    selectedOperational: route,
+    selectedTactical: route,
+    selectedStrategist: route,
+    currentTactical: null,
+    currentStrategist: null,
+    intelligenceLevel: 'custom',
+  } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
+  const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
+  const selectChatRoutes = vi.fn(async (_routes: ChatModelRouteSelection) => ({ ok: true as const, value: undefined }))
+  const fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+  onTestFinished(() => { vi.unstubAllGlobals() })
+
+  render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} selectChatRoutes={selectChatRoutes} t={t} />)
+  fireEvent.click(screen.getByRole('button', { name: /打开模型路由设置/ }))
+
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+  expect(screen.queryByLabelText(/路由预览/)).toBeNull()
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '保存' }).hasAttribute('disabled')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: '保存' }))
+  await waitFor(() => {
+    expect(selectChatRoutes).toHaveBeenCalledWith({
+      operational: { provider: 'local', model: 'model-a' },
+      tactical: { provider: 'local', model: 'model-a' },
+      strategist: { provider: 'local', model: 'model-a' },
+    }, true, 'custom', true)
   })
 })
 
@@ -1018,11 +1133,17 @@ it('strips provider prefixes from Chat model labels', () => {
     currentStrategist: null,
   } satisfies NonNullable<ModelDirectoryState['chatRoutes']>
   const directory = createSnapshotStore<ModelDirectoryState>(state({ chatMode: true, chatRoutes }))
-  render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} selectChatRoutes={vi.fn()} t={t} />)
+  render(
+    <ModelSelect locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} selectChatRoutes={vi.fn()} t={t} />
+  )
 
-  expect(screen.getByRole('button', { name: /选择 Chat 模型/ }).textContent).toContain('llama-3.1-8b-instruct/mixtral-8x22b-instruct-v0.1')
-  expect(screen.getByRole('button', { name: '智能等级: 最快' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: /选择 Chat 模型/ }))
+  const trigger = screen.getByRole('button', { name: /打开模型路由设置/ })
+  expect(trigger.textContent).toContain('高性价比')
+  expect(trigger.textContent).not.toContain('智能等级')
+  expect(trigger.textContent).not.toContain('llama')
+  expect(trigger.textContent).not.toContain('mixtral')
+  expect(screen.getByText('不可用 / 不可用 / 不可用', { exact: true })).toBeTruthy()
+  fireEvent.click(trigger)
   expect(Array.from((screen.getByRole('combobox', { name: '战术模型' }) as HTMLSelectElement).options).map(option => option.textContent))
     .toEqual(['llama-3.1-8b-instruct'])
   expect(Array.from((screen.getByRole('combobox', { name: '战略模型' }) as HTMLSelectElement).options).map(option => option.textContent))
@@ -1043,7 +1164,7 @@ it('does not open the provider menu when a Chat catalog has no route payload', (
   />)
 
   const trigger = screen.getByRole('button', { name: 'Chat 模型不可用，重新加载模型' })
-  expect(trigger.textContent).toBe('不可用')
+  expect(trigger.textContent).toBe('智能等级')
   expect(trigger.getAttribute('aria-haspopup')).toBeNull()
   fireEvent.click(trigger)
   expect(screen.queryByRole('menu')).toBeNull()

@@ -161,6 +161,8 @@ export function PermissionSelect({
     : t('confirm.enable')
   const currentBadge = optionBadge(currentValue, t)
   const currentAccessibleLabel = currentBadge === undefined ? currentLabel : `${currentLabel} ${currentBadge}`
+  const hideWorkspaceWriteLabel = currentValue === 'workspace-write'
+    && currentLabel === t('preset.workspaceWrite')
 
   return (
     <>
@@ -184,7 +186,7 @@ export function PermissionSelect({
             {permissionGlyph(currentValue) !== undefined && (
               <span className={css.triggerIcon} aria-hidden>{permissionGlyph(currentValue)}</span>
             )}
-            <span className={css.triggerLabel}>{currentLabel}</span>
+            <span className={clsx(css.triggerLabel, hideWorkspaceWriteLabel && css.triggerLabelHidden)}>{currentLabel}</span>
             {currentBadge !== undefined && (
               <sup className={css.badge}>{currentBadge}</sup>
             )}

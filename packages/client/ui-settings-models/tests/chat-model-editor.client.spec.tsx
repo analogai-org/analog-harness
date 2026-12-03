@@ -12,6 +12,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const defaultTaskModels = () => Object.fromEntries([
+  'preprocessing', 'srl', 'qa_synthesis', 'agent_execution', 'agent_execution_easy',
+  'agent_execution_moderate', 'agent_execution_hard', 'skill_execution', 'memory_summarization',
+  'procedural_memory_summarization', 'procedural_memory_consolidation', 'turn_classification',
+].map(task => [task, { model_type: task === 'agent_execution_hard' || task === 'procedural_memory_consolidation'
+  ? 'reasoning' : task === 'agent_execution_moderate' || task === 'skill_execution' ? 'fast' : 'operational' }]))
+
 const providers = [
   { id: 'openai-api', name: 'OpenAI', auth_type: 'api_key', provider_type: 'openai' },
   { id: 'anthropic-api', name: 'Anthropic', auth_type: 'api_key', provider_type: 'anthropic' },
@@ -25,6 +32,24 @@ function installBackend(openAIConnected = false) {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname
     if (path === '/v1/agents') return Response.json([{ id: 'default', name: 'Default' }])
     if (path === '/v1/providers') return Response.json(providers)
+    if (path === '/v1/agents/default/models/state') return Response.json({
+      models: [
+        { id: 'strategist-model', provider_id: 'openai-api', name: 'Strategist Model', parameter_size_b: 100, routing_eligible: true, roles: ['reasoning'] },
+        { id: 'tactical-model', provider_id: 'openai-api', name: 'Tactical Model', parameter_size_b: 10, routing_eligible: true, roles: ['fast'] },
+      ],
+      available_models: [],
+      task_models: defaultTaskModels(),
+      selected_models: { operational: null, tactical: null, strategist: null },
+      routing_status: { operational: null, fast: null, reasoning: null },
+      routing_policy: {
+        minimum_operational_size_b: 20, maximum_operational_size_b: 200,
+        minimum_tactical_size_b: 200, maximum_tactical_size_b: 1000,
+        minimum_strategist_size_b: 200, maximum_strategist_size_b: 1000,
+        intelligence_level: 'fastest', auto_intelligence: true, auto_cycle_models: true,
+        procedure_activation_threshold: 3,
+      },
+      active_intelligence_level: 'fastest',
+    })
     if (path === '/v1/agents/default/models') {
       if (init?.method === 'POST') {
         if (typeof init.body !== 'string') throw new Error('Model request body must be JSON text')
@@ -77,7 +102,10 @@ function installSubscriptionBackend() {
       }
       return Response.json(providers)
     }
-    if (url.pathname === '/v1/agents/default/models') return Response.json([])
+    if (url.pathname === '/v1/agents/default/models/state') return Response.json({
+      models: [], available_models: [], task_models: defaultTaskModels(),
+      selected_models: {}, routing_status: {}, routing_policy: {},
+    })
     if (url.pathname === '/v1/auth/openai/tools/login') {
       toolLogins.push(url.href)
       return Response.json({ login_url: '/v1/auth/openai/login' })
@@ -228,7 +256,7 @@ describe('Chat model editor', () => {
     expect(screen.getByRole('dialog')).toBe(dialog)
     expect(backend.providerWrites).toEqual([])
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Add Provider$/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save$/ }))
     await waitFor(() => { expect(backend.providerWrites).toHaveLength(1) })
     expect(backend.providerWrites[0]).toMatchObject({
       auth_type: 'subscription',
@@ -273,7 +301,7 @@ describe('Chat model editor', () => {
     await backend.respond(true, 'new@example.com')
     expect(within(dialog).getByText('Connected: new@example.com')).toBeTruthy()
     expect(screen.getByRole('dialog')).toBe(dialog)
-    expect(within(dialog).getByRole('button', { name: /^Add Provider$/ })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: /^Save$/ })).toBeTruthy()
     expect(backend.providerWrites).toEqual([])
   })
 
@@ -299,7 +327,7 @@ describe('Chat model editor', () => {
     await within(dialog).findByText('Connected: desktop@example.com')
     expect(screen.getByRole('dialog')).toBe(dialog)
     expect(backend.providerWrites).toEqual([])
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Add Provider$/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save$/ }))
     await waitFor(() => { expect(backend.providerWrites).toHaveLength(1) })
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
@@ -355,7 +383,10 @@ describe('Chat model editor', () => {
       const url = new URL(input instanceof Request ? input.url : String(input))
       if (url.pathname === '/v1/agents') return Response.json([{ id: 'default', name: 'Default' }])
       if (url.pathname === '/v1/providers') return Response.json(subscriptions)
-      if (url.pathname === '/v1/agents/default/models') return Response.json([])
+      if (url.pathname === '/v1/agents/default/models/state') return Response.json({
+        models: [], available_models: [], task_models: defaultTaskModels(),
+        selected_models: {}, routing_status: {}, routing_policy: {},
+      })
       if (url.pathname === '/v1/auth/openai/status') {
         const email = url.searchParams.get('connection_id') === firstId ? 'first@example.com' : 'second@example.com'
         return Response.json({ connected: true, account_email: email })

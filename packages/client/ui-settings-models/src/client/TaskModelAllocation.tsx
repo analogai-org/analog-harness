@@ -36,34 +36,43 @@ function allocations(body: unknown): Allocations {
  * @param props - current Chat agent, localized copy, and post-commit catalog invalidation.
  * @returns the task allocation controls with query and field feedback.
  */
-export function TaskModelAllocation({ agentId, t, onChanged }: {
+export function TaskModelAllocation({ agentId, t, modelState, loading, failed, onRetry, onChanged }: {
   agentId: string
   t: ModelsSectionInjected['t']
+  modelState: unknown
+  loading: boolean
+  failed: boolean
+  onRetry: () => void
   onChanged?: (() => void) | undefined
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
-  const [retry, setRetry] = useState(0)
   const lifecycle = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     lifecycle.current = controller
-    setState({ kind: 'loading' })
-    const load = async (): Promise<void> => {
-      try {
-        const response = await fetch(`http://localhost:8071/v1/agents/${encodeURIComponent(agentId)}/task-models`, {
-          signal: controller.signal,
-        })
-        if (!response.ok) throw new Error('Could not load task allocations')
-        const value = allocations(await response.json())
-        if (!controller.signal.aborted) setState({ kind: 'ready', value, pending: null, error: null, saved: null })
-      } catch (_taskAllocationQueryFailed) {
-        if (!controller.signal.aborted) setState({ kind: 'error' })
-      }
-    }
-    void load()
     return () => { controller.abort() }
-  }, [agentId, retry])
+  }, [agentId])
+
+  useEffect(() => {
+    if (loading) {
+      setState({ kind: 'loading' })
+      return
+    }
+    if (failed) {
+      setState({ kind: 'error' })
+      return
+    }
+    try {
+      if (modelState === null || typeof modelState !== 'object' || !('task_models' in modelState)) {
+        throw new Error('Missing task allocations in Chat model state')
+      }
+      const value = allocations(modelState.task_models)
+      setState({ kind: 'ready', value, pending: null, error: null, saved: null })
+    } catch (_taskAllocationSnapshotInvalid) {
+      setState({ kind: 'error' })
+    }
+  }, [agentId, modelState, loading, failed])
 
   const save = async (task: Task, modelType: ModelType): Promise<void> => {
     const controller = lifecycle.current
@@ -96,7 +105,7 @@ export function TaskModelAllocation({ agentId, t, onChanged }: {
     </div>
     {state.kind === 'error' ? <div role="alert">
       {t('taskAllocationLoadFailed')}{' '}
-      <Button variant="outline" onClick={() => { setRetry(value => value + 1) }}>{t('retry')}</Button>
+      <Button variant="outline" onClick={onRetry}>{t('retry')}</Button>
     </div> : <div aria-busy={state.kind === 'loading' || state.pending !== null}>
       <div className={styles.taskGroups}>
         {TASK_GROUPS.map(group => <div className={styles.taskGroup} key={group.key}>

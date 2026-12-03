@@ -166,7 +166,7 @@
 }
 
 .tdMonospace {
-  font-family: var(--dsw-font-family-mono, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -287,7 +287,7 @@
 .intelligenceSelect:focus {
   outline: none;
   border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px var(--dsw-alias-state-business-primary-alpha);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
 }
 
 .dualSlider {
@@ -302,7 +302,7 @@
   height: 2px;
   content: '';
   border-radius: 999px;
-  background: var(--dsh-model-routing-track, var(--dsw-alias-border-l2));
+  background: var(--dsw-alias-border-l2);
 }
 .dualSlider input {
   position: absolute;
@@ -339,6 +339,21 @@
   position: relative;
   top: -5px;
 }
+
+.dualSlider input:focus {
+  z-index: 2;
+  outline: none;
+}
+
+.dualSlider input:focus-visible::-webkit-slider-thumb,
+.dualSlider input:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
+}
+
+.dualSlider input:first-of-type::-webkit-slider-thumb { transform: translateY(-3px); }
+.dualSlider input:last-of-type::-webkit-slider-thumb { transform: translateY(3px); }
+.dualSlider input:first-of-type::-moz-range-thumb { transform: translateY(-3px); }
+.dualSlider input:last-of-type::-moz-range-thumb { transform: translateY(3px); }
 
 .thresholdSliders {
   display: grid;
@@ -399,24 +414,76 @@
 
 .modelListHeader > :last-child { margin-left: auto; }
 
-.currentModelBox {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  padding: 10px 12px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-m);
-  background: var(--dsw-alias-settings-card-fill);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+.currentRoutes {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
 }
 
-.currentModelBox strong { color: var(--dsw-alias-label-primary); }
+.currentRoutesHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.currentRoutesHeader svg {
+  flex: 0 0 auto;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.currentRoutesHeader > span {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.currentRouteModels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.currentRouteModel {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.currentRouteModel > span {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.currentRouteModel > strong {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .currentRouteModels { grid-template-columns: minmax(0, 1fr); }
+}
 
 .modelListSection {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.modelRowsToggle {
+  align-self: flex-start;
 }
 
 .modelSectionHeader {
@@ -452,7 +519,7 @@
 .modelRowActions { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .modelAssignmentActions { display: flex; align-items: center; gap: 4px; }
 .modelStatus { display: block; margin-top: 3px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.rateLimited { display: block; margin-top: 3px; color: var(--dsw-alias-red); font-size: 12px; }
+.rateLimited { display: block; margin-top: 3px; color: var(--dsw-alias-state-error-primary); font-size: 12px; }
 .currentBadge { color: var(--dsw-alias-state-business-primary); font-size: 12px; font-weight: 600; }
 
 @media (max-width: 620px) {
@@ -478,7 +545,7 @@
   height: 28px;
   padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-m);
+  border-radius: var(--dsw-radius-md);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -500,7 +567,7 @@
   height: 28px;
   padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-m);
+  border-radius: var(--dsw-radius-md);
   background: transparent;
   color: var(--dsw-alias-state-error-primary);
   font: inherit;
@@ -543,7 +610,7 @@
   text-transform: uppercase;
   letter-spacing: 0.5px;
   padding: 2px 8px;
-  border-radius: var(--dsw-radius-s);
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-interactive-bg-hover);
   border: 0.5px solid var(--dsw-alias-border-l2);
@@ -604,7 +671,7 @@
   padding: 0 12px;
   background: var(--dsw-alias-bg-base);
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-m);
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 13px;
@@ -735,7 +802,7 @@
 .modalOAuthBoxOpenAI {
   background: rgba(16, 163, 127, 0.08);
   border: 0.5px solid rgba(16, 163, 127, 0.3);
-  border-radius: var(--dsw-radius-m);
+  border-radius: var(--dsw-radius-md);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -745,7 +812,7 @@
 .modalOAuthBoxAnthropic {
   background: rgba(217, 119, 6, 0.08);
   border: 0.5px solid rgba(217, 119, 6, 0.3);
-  border-radius: var(--dsw-radius-m);
+  border-radius: var(--dsw-radius-md);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -777,11 +844,21 @@
 
 .diagnosticBanner {
   padding: 12px;
-  background: var(--dsw-alias-state-error-fill);
-  border: 0.5px solid var(--dsw-alias-state-error-stroke);
-  border-radius: var(--dsw-radius-m);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-state-error-primary);
   font-size: 13px;
+}
+
+.rangeError {
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .providerModelPicker {

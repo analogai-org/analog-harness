@@ -78,18 +78,18 @@ function selectedRoute(models: ChatModel[], role: 'operational' | 'fast' | 'reas
 }
 
 /**
- * Read configured Chat models and resolve the Agent Execution allocation.
- * @returns the current Chat selection, or null when no local Chat service is available.
+ * Read Chat's model catalog and the live route for its Agent Execution allocation.
+ * @returns the current Chat route, or null when no local Chat service is available.
  */
 export async function readChatModels(): Promise<ChatModels | null> {
   if (process.env.VITEST) return null
   for (const origin of ['http://127.0.0.1:8071', 'http://localhost:8071']) {
     try {
-      const response = await fetch(`${origin}/v1/models`, { signal: AbortSignal.timeout(1500) })
+      const response = await fetch(`${origin}/v1/agents/default/models/state`, { signal: AbortSignal.timeout(1500) })
       if (!response.ok) continue
       const body: unknown = await response.json()
-      if (body === null || typeof body !== 'object' || !('data' in body) || !Array.isArray(body.data)) continue
-      const models = body.data.map((entry: unknown): ChatModel => {
+      if (body === null || typeof body !== 'object' || !('available_models' in body) || !Array.isArray(body.available_models)) continue
+      const models = body.available_models.map((entry: unknown): ChatModel => {
         if (entry === null || typeof entry !== 'object' || !('id' in entry) || typeof entry.id !== 'string'
           || !('type' in entry) || (entry.type !== 'operational' && entry.type !== 'reasoning' && entry.type !== 'fast')) {
           throw new Error('Invalid Chat model entry')
@@ -112,9 +112,7 @@ export async function readChatModels(): Promise<ChatModels | null> {
           ...(parameterSizeB === undefined ? {} : { parameterSizeB }),
         }
       })
-      const tasksResponse = await fetch(`${origin}/v1/agents/default/task-models`, { signal: AbortSignal.timeout(1500) })
-      if (!tasksResponse.ok) throw new Error('Could not read Chat task allocations')
-      const tasks: unknown = await tasksResponse.json()
+      const tasks = 'task_models' in body ? body.task_models : undefined
       if (tasks === null || typeof tasks !== 'object' || !('agent_execution' in tasks)
         || tasks.agent_execution === null || typeof tasks.agent_execution !== 'object'
         || !('model_type' in tasks.agent_execution)
@@ -123,11 +121,11 @@ export async function readChatModels(): Promise<ChatModels | null> {
           && tasks.agent_execution.model_type !== 'fast')) {
         throw new Error('Invalid Chat Agent Execution allocation')
       }
-      const mainModelType = tasks.agent_execution.model_type
-      const routesResponse = await fetch(`${origin}/v1/agents/default/selected-models`, { signal: AbortSignal.timeout(1500) })
-      if (!routesResponse.ok) throw new Error('Could not read Chat selected models')
-      const selectedRoutesBody: unknown = await routesResponse.json()
+      const selectedRoutesBody = 'selected_models' in body ? body.selected_models : undefined
       if (selectedRoutesBody === null || typeof selectedRoutesBody !== 'object') throw new Error('Invalid Chat selected models')
+      const routingBody = 'routing_status' in body ? body.routing_status : undefined
+      if (routingBody === null || typeof routingBody !== 'object') throw new Error('Invalid Chat current routes')
+      const mainModelType = tasks.agent_execution.model_type
       const configuredRoutes = {
         operational: 'operational' in selectedRoutesBody ? selectedRoutesBody.operational : null,
         tactical: 'tactical' in selectedRoutesBody ? selectedRoutesBody.tactical : null,
@@ -136,10 +134,6 @@ export async function readChatModels(): Promise<ChatModels | null> {
       const selectedOperational = selectedRoute(models, 'operational', configuredRoutes.operational)
       const selectedTactical = selectedRoute(models, 'fast', configuredRoutes.tactical)
       const selectedStrategist = selectedRoute(models, 'reasoning', configuredRoutes.strategist)
-      const routingResponse = await fetch(`${origin}/v1/agents/default/models/routing-status`, { signal: AbortSignal.timeout(1500) })
-      if (!routingResponse.ok) throw new Error('Could not read Chat current routes')
-      const routingBody: unknown = await routingResponse.json()
-      if (routingBody === null || typeof routingBody !== 'object') throw new Error('Invalid Chat current routes')
       const autoCycleModels = 'auto_cycle_models' in routingBody && typeof routingBody.auto_cycle_models === 'boolean'
         ? routingBody.auto_cycle_models
         : true
@@ -147,11 +141,17 @@ export async function readChatModels(): Promise<ChatModels | null> {
         ? routingBody.intelligence_level : 'fastest'
       const autoIntelligence = 'auto_intelligence' in routingBody && typeof routingBody.auto_intelligence === 'boolean'
         ? routingBody.auto_intelligence : true
+      const activeIntelligenceLevel = 'active_intelligence_level' in body
+        && (body.active_intelligence_level === 'fastest' || body.active_intelligence_level === 'balanced'
+          || body.active_intelligence_level === 'smartest' || body.active_intelligence_level === 'custom')
+        ? body.active_intelligence_level : intelligenceLevel
+      const currentOperational = selectedRoute(models, 'operational', 'operational' in routingBody ? routingBody.operational : null)
       const currentTactical = selectedRoute(models, 'fast', 'fast' in routingBody ? routingBody.fast : null)
       const currentStrategist = selectedRoute(models, 'reasoning', 'reasoning' in routingBody ? routingBody.reasoning : null)
-      const active = mainModelType === 'operational'
-        ? selectedOperational ?? selectedTactical
-        : mainModelType === 'reasoning' ? selectedStrategist : selectedTactical
+      const activeModel = mainModelType === 'operational'
+        ? currentOperational
+        : mainModelType === 'reasoning' ? currentStrategist : currentTactical
+      const active = routingSelection(mainModelType)
       const lastServedTactical = selectedRoute(
         models,
         'fast',
@@ -172,8 +172,8 @@ export async function readChatModels(): Promise<ChatModels | null> {
       return {
         origin,
         models,
-        active: active === null ? null : routingSelection(chatRoleOf(active.type)),
-        activeRoute: active === null ? null : transportSelection(active),
+        active,
+        activeRoute: activeModel === null ? null : transportSelection(activeModel),
         routes,
         chatRoutes: {
           operational: models.filter(model => model.roles.includes('operational')).map(routeView),
@@ -182,17 +182,21 @@ export async function readChatModels(): Promise<ChatModels | null> {
           selectedOperational: selectedOperational === null ? null : routeView(selectedOperational),
           selectedTactical: selectedTactical === null ? null : routeView(selectedTactical),
           selectedStrategist: selectedStrategist === null ? null : routeView(selectedStrategist),
-          currentTactical: currentTactical === null
+          currentOperational: !('operational' in routingBody)
+            ? selectedOperational === null ? null : routeView(selectedOperational)
+            : currentOperational === null ? null : routeView(currentOperational),
+          currentTactical: !('fast' in routingBody)
             ? selectedTactical === null ? null : routeView(selectedTactical)
-            : routeView(currentTactical),
-          currentStrategist: currentStrategist === null
+            : currentTactical === null ? null : routeView(currentTactical),
+          currentStrategist: !('reasoning' in routingBody)
             ? selectedStrategist === null ? null : routeView(selectedStrategist)
-            : routeView(currentStrategist),
+            : currentStrategist === null ? null : routeView(currentStrategist),
           lastServedTactical: lastServedTactical === null ? null : routeView(lastServedTactical),
           lastServedStrategist: lastServedStrategist === null ? null : routeView(lastServedStrategist),
           autoCycleModels,
           intelligenceLevel,
           autoIntelligence,
+          activeIntelligenceLevel,
         },
         autoCycleModels,
         intelligenceLevel,
@@ -206,8 +210,8 @@ export async function readChatModels(): Promise<ChatModels | null> {
 }
 
 /**
- * Persist concrete Chat routes and routing preferences without changing the active task role.
- * @param routes - selected operational, tactical, and strategist models.
+ * Persist available Chat routes and routing preferences without changing the active task role.
+ * @param routes - available route selections; omitted roles retain their saved assignments.
  * @param autoCycleModels - whether routes cycle after retryable provider errors.
  * @param intelligenceLevel - model-size profile used when automatic adjustment is off.
  * @param autoIntelligence - whether requests try profiles from Fastest to Smartest after retryable errors.
@@ -219,19 +223,19 @@ export async function selectChatRoutes(routes: ChatModelRouteSelection, autoCycl
   const operational = routes.operational === undefined ? undefined : chat.models.find(model => model.id === routes.operational?.model
     && model.providerId === routes.operational?.provider && model.roles.includes('operational'))
   if (routes.operational !== undefined && operational === undefined) throw new Error('The selected operational model is unavailable')
-  const tactical = chat.models.find(model => model.id === routes.tactical.model
-    && model.providerId === routes.tactical.provider && model.roles.includes('fast'))
-  const strategist = chat.models.find(model => model.id === routes.strategist.model
-    && model.providerId === routes.strategist.provider && model.roles.includes('reasoning'))
-  if (tactical === undefined) throw new Error('The selected tactical model is unavailable')
-  if (strategist === undefined) throw new Error('The selected strategist model is unavailable')
+  const tactical = routes.tactical === undefined ? undefined : chat.models.find(model => model.id === routes.tactical?.model
+    && model.providerId === routes.tactical?.provider && model.roles.includes('fast'))
+  if (routes.tactical !== undefined && tactical === undefined) throw new Error('The selected tactical model is unavailable')
+  const strategist = routes.strategist === undefined ? undefined : chat.models.find(model => model.id === routes.strategist?.model
+    && model.providerId === routes.strategist?.provider && model.roles.includes('reasoning'))
+  if (routes.strategist !== undefined && strategist === undefined) throw new Error('The selected strategist model is unavailable')
   const response = await fetch(`${chat.origin}/v1/agents/default/selected-models`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...(operational === undefined ? {} : { operational: { provider_id: operational.providerId, model_name: operational.id } }),
-      tactical: { provider_id: tactical.providerId, model_name: tactical.id },
-      strategist: { provider_id: strategist.providerId, model_name: strategist.id },
+      ...(tactical === undefined ? {} : { tactical: { provider_id: tactical.providerId, model_name: tactical.id } }),
+      ...(strategist === undefined ? {} : { strategist: { provider_id: strategist.providerId, model_name: strategist.id } }),
       ...(autoCycleModels === undefined ? {} : { auto_cycle_models: autoCycleModels }),
       ...(intelligenceLevel === undefined ? {} : { intelligence_level: intelligenceLevel }),
       ...(autoIntelligence === undefined ? {} : { auto_intelligence: autoIntelligence }),

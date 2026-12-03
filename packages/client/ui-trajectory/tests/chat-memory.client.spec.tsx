@@ -59,7 +59,7 @@ describe('Chat History and Procedures views', () => {
     render(<ChatMemoryView {...({ kind: 'history', readHistory, readProcedures: noProcedures, t } as Parameters<typeof ChatMemoryView>[0])} />)
 
     await screen.findByText('Agent Response')
-    expect(screen.getByText('fixture/model')).toBeTruthy()
+    expect(screen.queryByText('fixture/model')).toBeNull()
     expect(document.querySelector('[data-history-kind="turn"]')?.textContent).toContain('The file is ready.')
     expect(screen.getByText('Validity: 90%')).toBeTruthy()
     expect(screen.getByText('Every test uses Vitest.')).toBeTruthy()

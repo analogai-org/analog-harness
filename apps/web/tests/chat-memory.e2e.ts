@@ -155,7 +155,7 @@ describe.skipIf(MODE === 'record')('web e2e: Chat History and Procedures views',
     const history = page.locator('[data-chat-memory-view="history"]')
     const answer = history.locator('[data-history-kind="turn"]')
     await expect.poll(() => answer.textContent()).toContain('Agent Response')
-    await expect.poll(() => answer.textContent()).toContain('fixture/model')
+    await expect.poll(() => answer.textContent()).not.toContain('fixture/model')
     await answer.getByText('Tool call: read_file').click()
     await expect.poll(() => history.getByText('Validity: 90%').isVisible()).toBe(true)
     await expect.poll(() => history.getByText('Every test uses Vitest.').isVisible()).toBe(true)

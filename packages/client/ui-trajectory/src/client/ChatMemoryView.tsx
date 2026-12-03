@@ -215,7 +215,6 @@ function HistoryCard({
         <header className={css.cardHeader}>
           <div className={css.headingGroup}>
             <span className={css.eventHeading}>{heading}</span>
-            {item.model && <span className={css.model}>{item.model}</span>}
           </div>
           <time className={css.time}>{displayTime(item.timestamp, t('timestamp.unavailable'))}</time>
         </header>

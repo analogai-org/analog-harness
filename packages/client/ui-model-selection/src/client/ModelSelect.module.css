@@ -120,6 +120,36 @@
   flex: 0 0 auto;
 }
 
+.chatTriggerIcon {
+  display: block;
+}
+
+.triggerLabel.chatTriggerLabel {
+  display: block;
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.trigger:has(.chatTriggerLabel) {
+  flex: 0 0 auto;
+  max-width: none;
+}
+
+.chatSummary {
+  display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(360px, 36vw);
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The composer measures expanded row demand and owns these display variables.
    Outside a composer, the trigger retains its text. */
 .triggerLabel,
@@ -169,7 +199,7 @@
 }
 
 .chatDialog {
-  width: min(520px, calc(100vw - 48px));
+  width: min(600px, calc(100vw - 48px));
 }
 
 .chatFields {
@@ -177,9 +207,16 @@
   gap: 16px;
 }
 
-.intelligenceDialogBody {
+.intelligenceField {
   display: grid;
-  gap: 16px;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.intelligenceIcon {
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .intelligenceHint {
@@ -187,46 +224,6 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
-}
-
-.intelligenceOptions {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.intelligenceOptions legend {
-  margin-bottom: 8px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.intelligenceOption {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-}
-
-.intelligenceOptionSelected {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.intelligenceOption input {
-  margin: 0;
-  accent-color: var(--dsw-alias-state-business-primary);
 }
 
 .chatField {
@@ -246,6 +243,17 @@
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-primary);
   font: inherit;
+}
+
+.chatRouteError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .chatOptions {
@@ -296,42 +304,6 @@
 .settingsLink[aria-disabled='true'] {
   color: var(--dsw-alias-label-dimmed);
   cursor: default;
-}
-
-.intelligenceTrigger {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
-  height: 28px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-}
-
-.intelligenceTrigger:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.intelligenceTrigger:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-}
-
-.intelligenceTrigger:disabled {
-  color: var(--dsw-alias-label-dimmed);
-  cursor: default;
-}
-
-.intelligenceChevron {
-  color: var(--dsw-alias-label-caption);
-  flex: 0 0 auto;
 }
 
 .status,

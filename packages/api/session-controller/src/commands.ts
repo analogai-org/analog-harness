@@ -204,25 +204,22 @@ export class SessionCommandController {
   }
 
   /**
-   * Save Chat's model routes and routing preferences as one user action.
-   * @param request - Session identity, required tactical and strategist routes, and an optional operational route.
+   * Save available Chat model routes and routing preferences as one user action.
+   * @param request - Session identity, any available route selections, and routing preferences.
    * @returns the route selections accepted by Chat.
    */
   async selectChatModels(request: SessionSelectChatModelsRequest): Promise<SessionSelectChatModelsValue> {
     const catalog = await buildModelCatalog(this.ctx)
-    if (catalog.active === undefined) {
-      throw new RemoteError('session/model-unavailable', 'Chat model routing is unavailable', { provider: 'chat-routing', model: 'routes' })
-    }
-    if (catalog.active === null || catalog.chatRoutes === undefined) {
+    if (catalog.chatRoutes === undefined) {
       throw new RemoteError('session/model-unavailable', 'Chat model routing is unavailable', { provider: 'chat-routing', model: 'routes' })
     }
     try {
       const routes: ChatModelRouteSelection = {
-        operational: request.operational,
-        tactical: request.tactical,
-        strategist: request.strategist,
-        intelligenceLevel: request.intelligenceLevel,
-        autoIntelligence: request.autoIntelligence,
+        ...(request.operational === undefined ? {} : { operational: request.operational }),
+        ...(request.tactical === undefined ? {} : { tactical: request.tactical }),
+        ...(request.strategist === undefined ? {} : { strategist: request.strategist }),
+        ...(request.intelligenceLevel === undefined ? {} : { intelligenceLevel: request.intelligenceLevel }),
+        ...(request.autoIntelligence === undefined ? {} : { autoIntelligence: request.autoIntelligence }),
       }
       await selectChatRoutes(
         routes,
@@ -233,8 +230,8 @@ export class SessionCommandController {
       return {
         selected: {
           ...(request.operational === undefined ? {} : { operational: request.operational }),
-          tactical: request.tactical,
-          strategist: request.strategist,
+          ...(request.tactical === undefined ? {} : { tactical: request.tactical }),
+          ...(request.strategist === undefined ? {} : { strategist: request.strategist }),
         },
       }
     } catch (error) {

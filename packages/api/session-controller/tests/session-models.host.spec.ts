@@ -39,6 +39,24 @@ function promptRequest(
   }
 }
 
+function liveChatModelState() {
+  const available_models = [
+    { id: 'current-fast', provider: 'openai', provider_id: 'openai-connection', type: 'fast', roles: ['fast'] },
+    { id: 'current-main', provider: 'anthropic', provider_id: 'anthropic-connection', type: 'reasoning', roles: ['reasoning'] },
+  ]
+  const fast = { name: 'current-fast', provider_id: 'openai-connection' }
+  const main = { name: 'current-main', provider_id: 'anthropic-connection' }
+  return {
+    available_models,
+    task_models: { agent_execution: { model_type: 'reasoning' } },
+    selected_models: { operational: null, tactical: fast, strategist: main },
+    routing_status: {
+      operational: null, fast, reasoning: main,
+      auto_cycle_models: true, intelligence_level: 'fastest', auto_intelligence: true,
+    },
+  }
+}
+
 class CatalogAdapter extends LlmAdapter {
   constructor(
     private readonly name: string,
@@ -695,13 +713,7 @@ describe('Web session model selection', () => {
     onTestFinished(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
     const saveDefault = vi.fn()
     const send = vi.fn(async (input: string, init?: RequestInit) => {
-      if (input.endsWith('/v1/models')) return Response.json({ data: [
-        { id: 'current-fast', provider: 'openai', type: 'fast', roles: ['fast'] },
-        { id: 'current-main', provider: 'anthropic', type: 'reasoning', roles: ['reasoning'] },
-      ] })
-      if (input.endsWith('/selected-models')) return Response.json({ tactical: { name: 'current-fast' }, strategist: { name: 'current-main' } })
-      if (input.endsWith('/models/routing-status')) return Response.json({ fast: { name: 'current-fast' }, reasoning: { name: 'current-main' } })
-      if (input.endsWith('/task-models')) return Response.json({ agent_execution: { model_type: 'reasoning' } })
+      if (input.endsWith('/models/state')) return Response.json(liveChatModelState())
       if (input.endsWith('/task-models/agent_execution') && init?.method === 'PUT') {
         return Response.json({ status: failed ? 'failed' : 'success' }, { status: failed ? 500 : 200 })
       }
@@ -728,13 +740,7 @@ describe('Web session model selection', () => {
     vi.stubEnv('VITEST', '')
     onTestFinished(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
-      if (input.endsWith('/v1/models')) return Response.json({ data: [
-        { id: 'current-fast', provider: 'openai', type: 'fast', roles: ['fast'] },
-        { id: 'current-main', provider: 'anthropic', type: 'reasoning', roles: ['reasoning'] },
-      ] })
-      if (input.endsWith('/selected-models')) return Response.json({ tactical: { name: 'current-fast' }, strategist: { name: 'current-main' } })
-      if (input.endsWith('/models/routing-status')) return Response.json({ fast: { name: 'current-fast' }, reasoning: { name: 'current-main' } })
-      if (input.endsWith('/task-models')) return Response.json({ agent_execution: { model_type: 'reasoning' } })
+      if (input.endsWith('/models/state')) return Response.json(liveChatModelState())
       throw new Error(`Unexpected fixture request: ${input}`)
     }))
     const followup = vi.fn()
